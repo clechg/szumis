@@ -4,363 +4,729 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="robots" content="noindex, nofollow">
+    <!-- Meta-tagi pełnoekranowej aplikacji webowej (PWA / iOS Home Screen) -->
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Szumiś">
     <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#08070c">
     <title>Inteligentny Szumiś</title>
+
+    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Fonty: Plus Jakarta Sans (miękki, przytulny UI) + JetBrains Mono (liczniki i czas) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
     <script>
         tailwind.config = {
             darkMode: 'class',
             theme: {
                 extend: {
                     fontFamily: {
-                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        sans: ['Plus Jakarta Sans', 'system-ui', '-apple-system', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
                     },
                     colors: {
-                        oled: '#07090d',
-                        card: '#0f131a',
-                        cardBorder: '#1c2331',
-                        amberSoft: '#d97706',
-                        amberGlow: '#f59e0b',
+                        nursery: '#08070c',
+                        velvet: '#161320',
+                        honey: '#e59228',
+                        caramel: '#c97218',
+                        cream: '#f6ead7',
+                        lavender: '#818cf8',
                     }
                 }
             }
         }
     </script>
+
     <style>
-        /* Ciemny, nieoślepiający interfejs OLED */
+        /* Głębokie, aksamitne tło nocne przyjazne dla oczu rodzica */
+        :root {
+            --glow-primary: rgba(229, 146, 40, 0.07);
+            --glow-secondary: rgba(129, 140, 248, 0.04);
+        }
+
         body {
-            background-color: #07090d;
-            color: #cbd5e1;
+            background-color: #08070c;
+            color: #e6dfd5;
             -webkit-tap-highlight-color: transparent;
             overscroll-behavior-y: none;
+            overflow-x: hidden;
         }
 
-        /* Niestandardowe suwaki przyjazne dla dotyku */
-        input[type="range"] {
+        /* Subtelna poświata tła reagująca na stan aplikacji (szum / nasłuch / spoczynek) */
+        .ambient-backdrop {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+            background:
+                radial-gradient(circle at 50% 14%, var(--glow-primary), transparent 62%),
+                radial-gradient(circle at 85% 78%, var(--glow-secondary), transparent 55%);
+            transition: background 1.2s ease;
+        }
+
+        body[data-mode="playing"] {
+            --glow-primary: rgba(234, 146, 35, 0.20);
+            --glow-secondary: rgba(180, 83, 9, 0.10);
+        }
+        body[data-mode="fading"] {
+            --glow-primary: rgba(217, 119, 6, 0.13);
+            --glow-secondary: rgba(139, 92, 246, 0.08);
+        }
+        body[data-mode="listening"] {
+            --glow-primary: rgba(99, 102, 241, 0.18);
+            --glow-secondary: rgba(56, 189, 248, 0.12);
+        }
+
+        /* Miękkie karty Cozy Night Nursery */
+        .cozy-card {
+            background: rgba(22, 19, 32, 0.78);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 238, 214, 0.075);
+            box-shadow: 0 12px 34px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+        }
+
+        .cozy-inset {
+            background: rgba(10, 9, 16, 0.68);
+            border: 1px solid rgba(255, 238, 214, 0.055);
+        }
+
+        /* Niestandardowe suwaki z dynamicznym wypełnieniem paska */
+        input[type="range"].cozy-slider {
             -webkit-appearance: none;
             appearance: none;
-            background: #1e293b;
-            height: 8px;
+            height: 10px;
             border-radius: 999px;
             outline: none;
+            cursor: pointer;
+            background: linear-gradient(
+                90deg,
+                var(--slider-color, #e59228) 0%,
+                var(--slider-color-end, #f5b041) var(--fill-pct, 35%),
+                rgba(255, 245, 230, 0.08) var(--fill-pct, 35%),
+                rgba(255, 245, 230, 0.08) 100%
+            );
+            transition: filter 0.2s ease;
         }
-        input[type="range"]::-webkit-slider-thumb {
+
+        input[type="range"].cozy-slider::-webkit-slider-thumb {
             -webkit-appearance: none;
             appearance: none;
-            width: 24px;
-            height: 24px;
+            width: 26px;
+            height: 26px;
             border-radius: 50%;
-            background: #d97706;
-            border: 2px solid #07090d;
+            background: #f8ebd8;
+            border: 3px solid var(--slider-thumb-border, #d97706);
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.55), 0 0 12px var(--slider-glow, rgba(229, 146, 40, 0.35));
             cursor: pointer;
-            box-shadow: 0 0 10px rgba(217, 119, 6, 0.35);
+            transition: transform 0.15s ease;
         }
-        input[type="range"]::-moz-range-thumb {
-            width: 24px;
-            height: 24px;
+
+        input[type="range"].cozy-slider:active::-webkit-slider-thumb {
+            transform: scale(1.1);
+        }
+
+        input[type="range"].cozy-slider::-moz-range-thumb {
+            width: 26px;
+            height: 26px;
             border-radius: 50%;
-            background: #d97706;
-            border: 2px solid #07090d;
+            background: #f8ebd8;
+            border: 3px solid var(--slider-thumb-border, #d97706);
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
             cursor: pointer;
         }
 
-        /* Delikatna animacja pulsowania podczas nasłuchu */
-        @keyframes softPulse {
-            0%, 100% { opacity: 0.4; transform: scale(0.98); }
-            50% { opacity: 1; transform: scale(1.02); }
+        /* Animacje Misia Szumisia i elementów snu */
+        @keyframes bearBreatheIdle {
+            0%, 100% { transform: translateY(0px) scale(1); }
+            50% { transform: translateY(-1.5px) scale(1.012); }
         }
-        .animate-soft-pulse {
-            animation: softPulse 2.8s ease-in-out infinite;
+        @keyframes bearBreathePlaying {
+            0%, 100% { transform: translateY(0px) scale(1); }
+            50% { transform: translateY(-3px) scale(1.03); }
+        }
+        @keyframes floatZzz {
+            0% { opacity: 0; transform: translate(0px, 6px) scale(0.8); }
+            25% { opacity: 0.85; }
+            75% { opacity: 0.65; }
+            100% { opacity: 0; transform: translate(8px, -16px) scale(1.12); }
+        }
+        @keyframes starTwinkle {
+            0%, 100% { opacity: 0.22; transform: scale(0.88); }
+            50% { opacity: 0.85; transform: scale(1.12); }
+        }
+        @keyframes listenWave {
+            0% { opacity: 0.65; transform: scale(0.88); }
+            100% { opacity: 0; transform: scale(1.32); }
+        }
+        @keyframes softStatusPulse {
+            0%, 100% { opacity: 0.45; transform: scale(0.95); }
+            50% { opacity: 1; transform: scale(1.08); }
         }
 
-        /* Ukrycie paska przewijania dla estetyki */
+        .bear-group {
+            transform-origin: 100px 112px;
+            animation: bearBreatheIdle 5s ease-in-out infinite;
+        }
+        body[data-mode="playing"] .bear-group,
+        body[data-mode="fading"] .bear-group {
+            animation: bearBreathePlaying 3.6s ease-in-out infinite;
+        }
+
+        .zzz-item {
+            opacity: 0.18;
+            transition: opacity 0.5s ease;
+        }
+        body[data-mode="playing"] .zzz-1,
+        body[data-mode="fading"] .zzz-1 {
+            animation: floatZzz 4.2s ease-in-out infinite;
+        }
+        body[data-mode="playing"] .zzz-2,
+        body[data-mode="fading"] .zzz-2 {
+            animation: floatZzz 4.2s ease-in-out 1.4s infinite;
+        }
+        body[data-mode="playing"] .zzz-3,
+        body[data-mode="fading"] .zzz-3 {
+            animation: floatZzz 4.2s ease-in-out 2.8s infinite;
+        }
+
+        .star-twinkle-1 { animation: starTwinkle 3.8s ease-in-out infinite; transform-origin: center; }
+        .star-twinkle-2 { animation: starTwinkle 4.6s ease-in-out 1.3s infinite; transform-origin: center; }
+
+        /* Fale nasłuchu aktywne wyłącznie podczas trybu czujnika snu */
+        .listen-ripple {
+            opacity: 0;
+            transform-origin: 100px 100px;
+            pointer-events: none;
+        }
+        body[data-mode="listening"] .listen-ripple-1 {
+            animation: listenWave 3s ease-out infinite;
+        }
+        body[data-mode="listening"] .listen-ripple-2 {
+            animation: listenWave 3s ease-out 1.5s infinite;
+        }
+
+        .animate-dot-pulse {
+            animation: softStatusPulse 2.4s ease-in-out infinite;
+        }
+
+        /* Płynny obrót strzałki w rozwijanych kartach <details> */
+        details > summary {
+            list-style: none;
+        }
+        details > summary::-webkit-details-marker {
+            display: none;
+        }
+        details[open] .details-chevron {
+            transform: rotate(180deg);
+        }
+
+        /* Pierścień postępu czasu */
+        .progress-ring-circle {
+            transition: stroke-dashoffset 0.6s ease, stroke 0.6s ease;
+            transform: rotate(-90deg);
+            transform-origin: 100px 100px;
+        }
+
+        /* Dyskretny pasek przewijania */
         ::-webkit-scrollbar {
             width: 4px;
         }
         ::-webkit-scrollbar-track {
-            background: #07090d;
+            background: #08070c;
         }
         ::-webkit-scrollbar-thumb {
-            background: #1e293b;
+            background: #252036;
             border-radius: 4px;
         }
     </style>
 </head>
-<body class="min-h-screen font-sans antialiased selection:bg-amber-900/50 selection:text-amber-200 pb-12">
+<body data-mode="idle" class="min-h-screen font-sans antialiased selection:bg-amber-900/50 selection:text-amber-100 pb-14">
 
-    <!-- Powiadomienia Toast -->
-    <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-40 w-[90%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+    <!-- Dynamiczna nocna poświata tła -->
+    <div class="ambient-backdrop"></div>
 
-    <!-- Nakładka Trybu Nocnego (OLED Blackout) -->
+    <!-- Powiadomienia Toast (zamiast systemowego alertu) -->
+    <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- Ulepszona Nakładka Trybu Nocnego (OLED Blackout + Zegar + Ochrona pikseli) -->
     <div id="nightOverlay" class="fixed inset-0 bg-black z-50 hidden flex-col items-center justify-center p-8 text-center select-none cursor-pointer">
-        <div class="opacity-25 flex flex-col items-center gap-4">
-            <svg class="w-10 h-10 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div id="nightPixelShiftBox" class="opacity-[0.22] transition-transform duration-1000 flex flex-col items-center gap-3">
+            <svg class="w-7 h-7 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
             </svg>
-            <p id="nightStatusText" class="text-sm font-medium text-amber-500 tracking-wide">Tryb nocny aktywny</p>
-            <p class="text-xs text-slate-600 mt-2">Dotknij ekranu, aby przywrócić widok</p>
+            <div id="nightClock" class="text-4xl font-mono font-semibold text-amber-400 tracking-wider">00:00</div>
+            <p id="nightStatusText" class="text-sm font-medium text-amber-400/90 tracking-wide mt-1">Tryb nocny (czuwanie)</p>
+            <p id="nightSubTimer" class="text-xs font-mono text-amber-500/80 min-h-[16px]"></p>
+            <p class="text-[11px] text-stone-500 mt-4">Dotknij ekranu w dowolnym miejscu, aby wybudzić</p>
         </div>
     </div>
 
     <!-- Główny kontener aplikacji -->
-    <div class="max-w-md mx-auto px-4 pt-5 flex flex-col gap-4">
+    <main class="relative z-10 max-w-md mx-auto px-4 pt-5 flex flex-col gap-4">
 
         <!-- Nagłówek -->
-        <header class="flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 rounded-xl bg-amber-950/60 border border-amber-800/40 flex items-center justify-center text-amber-500">
+        <header class="flex items-center justify-between px-0.5">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-950/80 to-stone-900/90 border border-amber-700/30 flex items-center justify-center text-amber-400 shadow-inner">
+                    <!-- Ikona księżyca z gwiazdką -->
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
                     </svg>
                 </div>
                 <div>
-                    <h1 class="text-base font-semibold text-slate-200 leading-tight">Inteligentny Szumiś</h1>
+                    <h1 class="text-[17px] font-bold text-amber-50/95 tracking-tight leading-tight">Inteligentny Szumiś</h1>
                     <div class="flex items-center gap-1.5 mt-0.5">
-                        <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-600"></span>
-                        <span id="statusLabel" class="text-xs text-slate-400">Gotowy</span>
+                        <span id="statusDot" class="w-2 h-2 rounded-full bg-stone-600"></span>
+                        <span id="statusLabel" class="text-xs font-medium text-stone-400">Gotowy do snu</span>
                     </div>
                 </div>
             </div>
 
-            <button id="btnNightMode" type="button" class="px-3 py-2 rounded-xl bg-card border border-cardBorder text-xs font-medium text-amber-400/90 hover:bg-slate-800/60 active:scale-95 transition flex items-center gap-1.5">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button id="btnNightMode" type="button" class="px-3.5 py-2.5 rounded-2xl cozy-card text-xs font-semibold text-amber-300/90 hover:border-amber-600/40 active:scale-95 transition flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
                 </svg>
-                Wygaś ekran
+                <span>Wygaś ekran</span>
             </button>
         </header>
 
-        <!-- Karta 1: Odtwarzacz szumu i Timer -->
-        <section class="bg-card border border-cardBorder rounded-2xl p-4 flex flex-col gap-4">
-            <!-- Główny przycisk Play/Stop + Timer -->
-            <div class="flex items-center justify-between gap-3">
-                <button id="btnTogglePlay" type="button" class="flex-1 py-4 px-5 rounded-2xl bg-amber-700/90 hover:bg-amber-600/90 active:scale-[0.98] text-slate-100 font-semibold text-base transition flex items-center justify-center gap-2.5 shadow-lg shadow-amber-950/40">
-                    <svg id="iconPlay" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                        <path d="M8 5v14l11-7z"/>
-                    </svg>
-                    <svg id="iconStop" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24">
-                        <rect x="6" y="6" width="12" height="12" rx="2"/>
-                    </svg>
-                    <span id="playBtnText">Włącz szum</span>
-                </button>
+        <!-- KARTA 1: Bohater (Miś Szumiś + Pierścień Czasu) i Odtwarzacz -->
+        <section class="cozy-card rounded-3xl p-5 flex flex-col gap-5">
 
-                <div class="px-3.5 py-3 rounded-2xl bg-oled border border-cardBorder text-center min-w-[92px]">
-                    <div id="timerLabel" class="text-[10px] uppercase tracking-wider text-slate-500">Pozostało</div>
-                    <div id="timerDisplay" class="text-sm font-mono font-semibold text-amber-400/90 mt-0.5">--:--</div>
+            <!-- Wizualizacja: Śpiący Miś wpisany w pierścień postępu czasu -->
+            <div class="flex flex-col items-center pt-1">
+                <div class="relative w-48 h-48 flex items-center justify-center">
+                    <svg class="w-full h-full overflow-visible" viewBox="0 0 200 200" aria-hidden="true">
+                        <defs>
+                            <!-- Ciepłe gradienty dla misia i pierścienia -->
+                            <linearGradient id="ringAmberGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#fbbf24" />
+                                <stop offset="100%" stop-color="#d97706" />
+                            </linearGradient>
+                            <linearGradient id="ringFadeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#f59e0b" />
+                                <stop offset="100%" stop-color="#a855f7" />
+                            </linearGradient>
+                            <linearGradient id="ringListenGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#38bdf8" />
+                                <stop offset="100%" stop-color="#818cf8" />
+                            </linearGradient>
+                            <linearGradient id="bearFur" x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" stop-color="#d88c46" />
+                                <stop offset="100%" stop-color="#9e5a24" />
+                            </linearGradient>
+                            <linearGradient id="bearEarInner" x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" stop-color="#f3d5b5" />
+                                <stop offset="100%" stop-color="#d49b6a" />
+                            </linearGradient>
+                            <linearGradient id="cloudPillow" x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" stop-color="#2a243b" />
+                                <stop offset="100%" stop-color="#191526" />
+                            </linearGradient>
+                        </defs>
+
+                        <!-- Fale nasłuchu (widoczne tylko podczas aktywnego czujnika snu) -->
+                        <circle class="listen-ripple listen-ripple-1" cx="100" cy="100" r="76" fill="none" stroke="#60a5fa" stroke-width="1.5" />
+                        <circle class="listen-ripple listen-ripple-2" cx="100" cy="100" r="76" fill="none" stroke="#818cf8" stroke-width="1.5" />
+
+                        <!-- Tło tarczy pod misiem -->
+                        <circle cx="100" cy="100" r="80" fill="rgba(12, 10, 19, 0.7)" />
+
+                        <!-- Ścieżka bazowa pierścienia czasu -->
+                        <circle cx="100" cy="100" r="88" fill="none" stroke="rgba(255, 238, 214, 0.07)" stroke-width="5.5" />
+
+                        <!-- Aktywny pierścień odliczania (obwód 2*PI*88 ≈ 552.92) -->
+                        <circle id="progressRing" class="progress-ring-circle" cx="100" cy="100" r="88"
+                                fill="none" stroke="url(#ringAmberGrad)" stroke-width="5.5"
+                                stroke-linecap="round" stroke-dasharray="552.92" stroke-dashoffset="552.92" />
+
+                        <!-- Małe nocne gwiazdki w tle -->
+                        <g class="star-twinkle-1" fill="#fbbf24">
+                            <path d="M52 56 L53.5 59.5 L57 61 L53.5 62.5 L52 66 L50.5 62.5 L47 61 L50.5 59.5 Z" />
+                        </g>
+                        <g class="star-twinkle-2" fill="#f59e0b">
+                            <circle cx="148" cy="68" r="1.8" />
+                            <circle cx="60" cy="84" r="1.3" />
+                        </g>
+
+                        <!-- Grupa śpiącego Misia Szumisia -->
+                        <g class="bear-group">
+                            <!-- Miękka poduszka-chmurka na dole -->
+                            <path d="M56 138 C48 138 44 131 49 125 C52 121 58 120 63 122 C68 115 79 113 87 118 C94 112 108 112 115 118 C123 114 133 116 137 122 C143 120 150 123 151 129 C152 135 147 138 140 138 Z"
+                                  fill="url(#cloudPillow)" stroke="rgba(255, 238, 214, 0.08)" stroke-width="1" />
+
+                            <!-- Uszka misia -->
+                            <circle cx="71" cy="76" r="14" fill="url(#bearFur)" />
+                            <circle cx="71" cy="76" r="7.5" fill="url(#bearEarInner)" opacity="0.85" />
+                            <circle cx="129" cy="76" r="14" fill="url(#bearFur)" />
+                            <circle cx="129" cy="76" r="7.5" fill="url(#bearEarInner)" opacity="0.85" />
+
+                            <!-- Tułów wtulony w poduszkę -->
+                            <ellipse cx="100" cy="122" rx="31" ry="18" fill="url(#bearFur)" />
+
+                            <!-- Głowa misia -->
+                            <ellipse cx="100" cy="96" rx="33" ry="28" fill="url(#bearFur)" />
+
+                            <!-- Kremowy pyszczek -->
+                            <ellipse cx="100" cy="103" rx="14.5" ry="11" fill="#f5dfc3" />
+
+                            <!-- Nosek i spokojny uśmiech przez sen -->
+                            <ellipse cx="100" cy="99.5" rx="4.6" ry="3.2" fill="#4a2c18" />
+                            <path d="M96 105.5 Q100 108.5 104 105.5" fill="none" stroke="#4a2c18" stroke-width="1.6" stroke-linecap="round" />
+
+                            <!-- Zamknięte, śpiące oczka -->
+                            <path d="M79 94 Q84 98.5 89 94" fill="none" stroke="#422614" stroke-width="2.1" stroke-linecap="round" />
+                            <path d="M111 94 Q116 98.5 121 94" fill="none" stroke="#422614" stroke-width="2.1" stroke-linecap="round" />
+
+                            <!-- Ciepłe rumieńce -->
+                            <ellipse cx="76" cy="101" rx="4.8" ry="2.6" fill="#e76f51" opacity="0.38" />
+                            <ellipse cx="124" cy="101" rx="4.8" ry="2.6" fill="#e76f51" opacity="0.38" />
+
+                            <!-- Łapki oparte na chmurce -->
+                            <ellipse cx="79" cy="124" rx="9.5" ry="6.5" transform="rotate(-12 79 124)" fill="#b86b2d" stroke="#8a4b1a" stroke-width="0.8" />
+                            <ellipse cx="121" cy="124" rx="9.5" ry="6.5" transform="rotate(12 121 124)" fill="#b86b2d" stroke="#8a4b1a" stroke-width="0.8" />
+                        </g>
+
+                        <!-- Unoszące się literki Zzz -->
+                        <g font-family="Plus Jakarta Sans, sans-serif" font-weight="700" fill="#fbbf24">
+                            <text class="zzz-item zzz-1" x="132" y="64" font-size="10">z</text>
+                            <text class="zzz-item zzz-2" x="141" y="53" font-size="12.5">z</text>
+                            <text class="zzz-item zzz-3" x="151" y="41" font-size="15">Z</text>
+                        </g>
+                    </svg>
+                </div>
+
+                <!-- Czytelny zegar pod Misiem -->
+                <div class="text-center -mt-1">
+                    <div id="timerLabel" class="text-[11px] font-semibold uppercase tracking-widest text-stone-400">Pozostało</div>
+                    <div id="timerDisplay" class="text-3xl font-mono font-semibold text-amber-200 tracking-tight mt-0.5">--:--</div>
                 </div>
             </div>
 
-            <!-- Wybór dźwięku -->
+            <!-- Główny przycisk Play / Stop przyjazny pod kciuk -->
+            <button id="btnTogglePlay" type="button" class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-amber-600 via-amber-500 to-orange-500 hover:brightness-105 active:scale-[0.98] text-stone-950 font-bold text-base transition-all flex items-center justify-center gap-2.5 shadow-lg shadow-amber-950/50">
+                <svg id="iconPlay" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M8 5.14v13.72a1 1 0 001.55.83l10.55-6.86a1 1 0 000-1.66L9.55 4.31A1 1 0 008 5.14z"/>
+                </svg>
+                <svg id="iconStop" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24">
+                    <rect x="6" y="6" width="12" height="12" rx="2.5"/>
+                </svg>
+                <span id="playBtnText">Włącz szum</span>
+            </button>
+
+            <!-- Kafelki wyboru dźwięku z dedykowanymi ikonami SVG -->
             <div>
-                <div class="text-xs font-medium text-slate-400 mb-2">Rodzaj dźwięku</div>
-                <div class="grid grid-cols-2 gap-2" id="soundGrid">
-                    <button type="button" data-sound="pink" class="sound-btn p-2.5 rounded-xl border text-left transition active:scale-95 bg-amber-950/40 border-amber-700/70 text-amber-200">
-                        <div class="text-xs font-semibold">Szum różowy</div>
-                        <div class="text-[11px] text-slate-400">Łagodny, kojący</div>
-                    </button>
-                    <button type="button" data-sound="brown" class="sound-btn p-2.5 rounded-xl border text-left transition active:scale-95 bg-oled border-cardBorder text-slate-300">
-                        <div class="text-xs font-semibold">Szum brązowy</div>
-                        <div class="text-[11px] text-slate-500">Głęboki, ciepły</div>
-                    </button>
-                    <button type="button" data-sound="white" class="sound-btn p-2.5 rounded-xl border text-left transition active:scale-95 bg-oled border-cardBorder text-slate-300">
-                        <div class="text-xs font-semibold">Szum biały</div>
-                        <div class="text-[11px] text-slate-500">Jak suszarka</div>
-                    </button>
-                    <button type="button" data-sound="womb" class="sound-btn p-2.5 rounded-xl border text-left transition active:scale-95 bg-oled border-cardBorder text-slate-300">
-                        <div class="text-xs font-semibold">Brzuch mamy</div>
-                        <div class="text-[11px] text-slate-500">Szum + bicie serca</div>
-                    </button>
-                    <button type="button" data-sound="rain" class="sound-btn col-span-2 p-2.5 rounded-xl border text-left transition active:scale-95 bg-oled border-cardBorder text-slate-300 flex items-center justify-between">
-                        <div>
-                            <div class="text-xs font-semibold">Spokojny deszcz</div>
-                            <div class="text-[11px] text-slate-500">Delikatnie falujący szum deszczu</div>
+                <div class="flex items-center justify-between mb-2.5">
+                    <span class="text-xs font-semibold text-stone-300">Kojący dźwięk</span>
+                    <span id="activeSoundBadge" class="text-[11px] text-amber-300/85 font-medium">Szum różowy</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5" id="soundGrid">
+                    <!-- Szum różowy -->
+                    <button type="button" data-sound="pink" class="sound-btn p-3 rounded-2xl border text-left transition-all active:scale-[0.98] flex items-start gap-2.5">
+                        <div class="sound-icon w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 12c2.5-3 5.5-3 8 0s5.5 3 8 0M3 17c2.5-2.5 5.5-2.5 8 0s5.5 2.5 8 0M5 7c2-2 4.5-2 6.5 0s4.5 2 6.5 0" />
+                            </svg>
                         </div>
-                        <span class="text-xs text-slate-500">🌧️</span>
+                        <div class="min-w-0">
+                            <div class="text-xs font-semibold leading-snug">Szum różowy</div>
+                            <div class="sound-sub text-[11px] leading-tight mt-0.5">Łagodny, kojący</div>
+                        </div>
+                    </button>
+
+                    <!-- Szum brązowy -->
+                    <button type="button" data-sound="brown" class="sound-btn p-3 rounded-2xl border text-left transition-all active:scale-[0.98] flex items-start gap-2.5">
+                        <div class="sound-icon w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M2 15c3.5-4 6.5-4 10 0s6.5 4 10 0M2 19c3.5-3 6.5-3 10 0s6.5 3 10 0M4 10c3-2.5 5.5-2.5 8.5 0" />
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="text-xs font-semibold leading-snug">Szum brązowy</div>
+                            <div class="sound-sub text-[11px] leading-tight mt-0.5">Głęboki, ciepły</div>
+                        </div>
+                    </button>
+
+                    <!-- Szum biały -->
+                    <button type="button" data-sound="white" class="sound-btn p-3 rounded-2xl border text-left transition-all active:scale-[0.98] flex items-start gap-2.5">
+                        <div class="sound-icon w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9.59 4.59A2 2 0 1111 8H3m10.59 11.41A2 2 0 1015 16H3m15.73-8.27A2.5 2.5 0 1119.5 12H3" />
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="text-xs font-semibold leading-snug">Szum biały</div>
+                            <div class="sound-sub text-[11px] leading-tight mt-0.5">Jak suszarka</div>
+                        </div>
+                    </button>
+
+                    <!-- Brzuch mamy -->
+                    <button type="button" data-sound="womb" class="sound-btn p-3 rounded-2xl border text-left transition-all active:scale-[0.98] flex items-start gap-2.5">
+                        <div class="sound-icon w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="text-xs font-semibold leading-snug">Brzuch mamy</div>
+                            <div class="sound-sub text-[11px] leading-tight mt-0.5">Szum + bicie serca</div>
+                        </div>
+                    </button>
+
+                    <!-- Spokojny deszcz -->
+                    <button type="button" data-sound="rain" class="sound-btn col-span-2 p-3 rounded-2xl border text-left transition-all active:scale-[0.99] flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2.5">
+                            <div class="sound-icon w-8 h-8 rounded-xl flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l-1 2m4-2l-1 2m4-2l-1 2" />
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="text-xs font-semibold leading-snug">Spokojny deszcz</div>
+                                <div class="sound-sub text-[11px] leading-tight mt-0.5">Falujący, miękki szum nocnego deszczu</div>
+                            </div>
+                        </div>
                     </button>
                 </div>
             </div>
 
-            <!-- Głośność -->
-            <div>
-                <div class="flex items-center justify-between text-xs mb-2">
-                    <span class="text-slate-400 font-medium">Głośność</span>
-                    <span id="volumeLabel" class="text-amber-400/90 font-mono">35% (bezpieczna)</span>
+            <!-- Suwak głośności z bezpieczną strefą 20–50% -->
+            <div class="cozy-inset rounded-2xl p-3.5">
+                <div class="flex items-center justify-between text-xs mb-2.5">
+                    <span class="text-stone-300 font-semibold flex items-center gap-1.5">
+                        <svg class="w-4 h-4 text-amber-400/90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H3v6h3l5 4V5z" />
+                        </svg>
+                        Głośność
+                    </span>
+                    <span id="volumeLabel" class="text-amber-300 font-mono text-xs font-medium">35% (bezpieczna)</span>
                 </div>
-                <div class="relative">
-                    <input id="volumeSlider" type="range" min="5" max="100" value="35" class="w-full">
-                    <div class="flex justify-between text-[10px] text-slate-500 mt-1">
+
+                <div class="relative pt-0.5">
+                    <input id="volumeSlider" type="range" min="5" max="100" value="35" class="cozy-slider w-full">
+                    <!-- Subtelny znacznik zalecanego przedziału 20–50% -->
+                    <div class="relative h-4 mt-1.5 text-[10px] text-stone-500 flex items-center justify-between">
                         <span>Cicho</span>
-                        <span class="text-emerald-500/80">Zalecany zakres (20–50%)</span>
+                        <span class="px-2 py-0.5 rounded-full bg-emerald-950/60 border border-emerald-700/30 text-emerald-300/90 font-medium">
+                            Zalecana: 20–50%
+                        </span>
                         <span>Głośno</span>
                     </div>
                 </div>
             </div>
 
-            <!-- Timer -->
+            <!-- Selektor czasu (pigułki) -->
             <div>
-                <div class="text-xs font-medium text-slate-400 mb-2">Czas odtwarzania (+ 5 min łagodnego wyciszania)</div>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold text-stone-300">Czas odtwarzania</span>
+                    <span class="text-[11px] text-stone-400">+ 5 min łagodnego wyciszania</span>
+                </div>
                 <div class="grid grid-cols-5 gap-1.5" id="timerGrid">
-                    <button type="button" data-min="15" class="timer-btn py-2 rounded-xl text-xs font-medium bg-oled border border-cardBorder text-slate-400 active:scale-95 transition">15m</button>
-                    <button type="button" data-min="30" class="timer-btn py-2 rounded-xl text-xs font-medium bg-amber-950/40 border border-amber-700/70 text-amber-200 active:scale-95 transition">30m</button>
-                    <button type="button" data-min="45" class="timer-btn py-2 rounded-xl text-xs font-medium bg-oled border border-cardBorder text-slate-400 active:scale-95 transition">45m</button>
-                    <button type="button" data-min="60" class="timer-btn py-2 rounded-xl text-xs font-medium bg-oled border border-cardBorder text-slate-400 active:scale-95 transition">60m</button>
-                    <button type="button" data-min="0" class="timer-btn py-2 rounded-xl text-xs font-medium bg-oled border border-cardBorder text-slate-400 active:scale-95 transition">∞</button>
+                    <button type="button" data-min="15" class="timer-btn py-2.5 rounded-2xl text-xs font-semibold border active:scale-95 transition-all">15m</button>
+                    <button type="button" data-min="30" class="timer-btn py-2.5 rounded-2xl text-xs font-semibold border active:scale-95 transition-all">30m</button>
+                    <button type="button" data-min="45" class="timer-btn py-2.5 rounded-2xl text-xs font-semibold border active:scale-95 transition-all">45m</button>
+                    <button type="button" data-min="60" class="timer-btn py-2.5 rounded-2xl text-xs font-semibold border active:scale-95 transition-all">60m</button>
+                    <button type="button" data-min="0" class="timer-btn py-2.5 rounded-2xl text-xs font-semibold border active:scale-95 transition-all">∞</button>
                 </div>
             </div>
         </section>
 
-        <!-- Karta 2: Inteligentny Czujnik Wybudzenia -->
-        <section class="bg-card border border-cardBorder rounded-2xl p-4 flex flex-col gap-4">
-            <div class="flex items-center justify-between">
-                <div>
-                    <h2 class="text-sm font-semibold text-slate-200">Czujnik snu (auto-nasłuch)</h2>
-                    <p class="text-[11px] text-slate-400">Włącza szum, gdy rozpozna głos dziecka</p>
+        <!-- KARTA 2: Inteligentny Czujnik Snu (Auto-nasłuch) -->
+        <section class="cozy-card rounded-3xl p-5 flex flex-col gap-4">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-start gap-3">
+                    <div class="w-9 h-9 rounded-2xl bg-indigo-950/70 border border-indigo-700/30 flex items-center justify-center text-indigo-300 shrink-0 mt-0.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-sm font-bold text-amber-50/95">Czujnik snu (auto-nasłuch)</h2>
+                        <p class="text-xs text-stone-400 leading-snug mt-0.5">Po wyciszeniu czuwa i włącza szum, gdy rozpozna płacz</p>
+                    </div>
                 </div>
-                <!-- Przełącznik Auto-nasłuchu -->
-                <label class="relative inline-flex items-center cursor-pointer">
+
+                <!-- Przytulny przełącznik Toggle -->
+                <label class="relative inline-flex items-center cursor-pointer shrink-0">
                     <input type="checkbox" id="toggleAutoListen" class="sr-only peer">
-                    <div class="w-12 h-7 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-slate-400 peer-checked:after:bg-amber-200 after:rounded-full after:h-[22px] after:w-[22px] after:transition-all peer-checked:bg-amber-700/80 border border-cardBorder"></div>
+                    <div class="w-13 h-7 w-[50px] bg-stone-900/90 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-[22px] after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-stone-400 peer-checked:after:bg-amber-100 after:rounded-full after:h-[22px] after:w-[22px] after:transition-all peer-checked:bg-amber-600/90 border border-stone-700/70 peer-checked:border-amber-500/60"></div>
                 </label>
             </div>
 
-            <!-- Przycisk natychmiastowego nasłuchu -->
-            <button id="btnListenNow" type="button" class="w-full py-3 px-4 rounded-xl bg-oled border border-cardBorder hover:border-sky-800/70 text-xs font-medium text-sky-300/90 active:scale-[0.99] transition flex items-center justify-center gap-2">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+            <!-- Przycisk natychmiastowego przejścia w nasłuch -->
+            <button id="btnListenNow" type="button" class="w-full py-3 px-4 rounded-2xl cozy-inset hover:border-indigo-500/40 text-xs font-semibold text-indigo-200 active:scale-[0.99] transition-all flex items-center justify-center gap-2">
+                <svg class="w-4 h-4 text-indigo-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
                 </svg>
                 <span id="btnListenNowText">Przejdź od razu do nasłuchu</span>
             </button>
 
-            <!-- Wskaźniki na żywo -->
-            <div class="p-3 rounded-xl bg-oled border border-cardBorder flex flex-col gap-2.5">
-                <div class="flex items-center justify-between text-[11px]">
-                    <span class="text-slate-400">Poziom w paśmie dziecka (300–1600 Hz)</span>
-                    <span id="meterLevelText" class="font-mono text-slate-400">0%</span>
-                </div>
-                <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden">
-                    <div id="meterLevelBar" class="h-full bg-sky-500/80 rounded-full transition-all duration-75" style="width: 0%"></div>
-                </div>
-
-                <div class="flex items-center justify-between text-[11px] mt-1">
-                    <span class="text-slate-400">Dopasowanie do profilu głosu</span>
-                    <span id="meterMatchText" class="font-mono text-amber-400/90">0%</span>
-                </div>
-                <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden">
-                    <div id="meterMatchBar" class="h-full bg-amber-500/80 rounded-full transition-all duration-75" style="width: 0%"></div>
+            <!-- Zaokrąglone wskaźniki analizy na żywo -->
+            <div class="p-3.5 rounded-2xl cozy-inset flex flex-col gap-3">
+                <div>
+                    <div class="flex items-center justify-between text-[11px] mb-1.5">
+                        <span class="text-stone-400">Poziom w paśmie dziecka (300–1600 Hz)</span>
+                        <span id="meterLevelText" class="font-mono text-sky-300/90">0%</span>
+                    </div>
+                    <div class="w-full h-2 bg-stone-900/90 rounded-full overflow-hidden">
+                        <div id="meterLevelBar" class="h-full bg-gradient-to-r from-sky-500 to-indigo-400 rounded-full transition-all duration-100" style="width: 0%"></div>
+                    </div>
                 </div>
 
-                <div class="flex items-center justify-between text-[11px] mt-1">
-                    <span class="text-slate-400">Potwierdzenie czasu trwania</span>
-                    <span id="meterDurationText" class="font-mono text-emerald-400/90">0.0 s</span>
-                </div>
-                <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden">
-                    <div id="meterDurationBar" class="h-full bg-emerald-500/80 rounded-full transition-all duration-75" style="width: 0%"></div>
+                <div>
+                    <div class="flex items-center justify-between text-[11px] mb-1.5">
+                        <span class="text-stone-400">Dopasowanie do profilu głosu</span>
+                        <span id="meterMatchText" class="font-mono text-amber-300/90">0%</span>
+                    </div>
+                    <div class="w-full h-2 bg-stone-900/90 rounded-full overflow-hidden">
+                        <div id="meterMatchBar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-400 rounded-full transition-all duration-100" style="width: 0%"></div>
+                    </div>
                 </div>
 
-                <div id="filterReasonText" class="text-[11px] text-slate-500 text-center pt-1 min-h-[18px]">
-                    Nasłuch nieaktywny
+                <div>
+                    <div class="flex items-center justify-between text-[11px] mb-1.5">
+                        <span class="text-stone-400">Potwierdzenie czasu trwania</span>
+                        <span id="meterDurationText" class="font-mono text-emerald-300/90">0.0 s</span>
+                    </div>
+                    <div class="w-full h-2 bg-stone-900/90 rounded-full overflow-hidden">
+                        <div id="meterDurationBar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-100" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Kapsułka statusu filtra -->
+                <div class="pt-0.5 flex justify-center">
+                    <div id="filterReasonText" class="px-3 py-1 rounded-full bg-stone-900/80 border border-stone-800 text-[11px] text-stone-400 font-medium text-center">
+                        Nasłuch nieaktywny
+                    </div>
                 </div>
             </div>
         </section>
 
-        <!-- Karta 3: Profil głosu Twojego dziecka i Kalibracja -->
-        <section class="bg-card border border-cardBorder rounded-2xl p-4 flex flex-col gap-3.5">
-            <div class="flex items-center justify-between">
-                <div>
-                    <h2 class="text-sm font-semibold text-slate-200">Profil głosu Twojego dziecka</h2>
-                    <p id="profileStatusText" class="text-[11px] text-amber-400/80 mt-0.5">Aktywny: Domyślny profil noworodka</p>
+        <!-- KARTA 3 (Rozwijana): Profil głosu dziecka i dostrajanie czujnika -->
+        <details class="cozy-card rounded-3xl p-5 group">
+            <summary class="cursor-pointer flex items-center justify-between gap-3 select-none">
+                <div class="min-w-0">
+                    <h2 class="text-sm font-bold text-amber-50/95">Profil głosu i czułość czujnika</h2>
+                    <p id="profileStatusText" class="text-[11px] text-amber-300/85 mt-0.5 truncate">Aktywny: Domyślny profil noworodka</p>
                 </div>
-                <button id="btnResetProfile" type="button" class="text-[11px] text-slate-400 hover:text-slate-200 underline underline-offset-2 px-2 py-1">
-                    Resetuj
+                <div class="w-8 h-8 rounded-xl cozy-inset flex items-center justify-center text-stone-400 shrink-0">
+                    <svg class="details-chevron w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                </div>
+            </summary>
+
+            <div class="mt-4 pt-4 border-t border-amber-100/10 flex flex-col gap-4">
+                <!-- Przyciski nagrywania wzorca, kalibracji pokoju i resetu -->
+                <div class="flex flex-col gap-2">
+                    <button id="btnRecordProfile" type="button" class="w-full py-3 px-4 rounded-2xl bg-amber-950/50 border border-amber-600/40 hover:bg-amber-900/40 text-amber-200 text-xs font-semibold active:scale-[0.99] transition flex items-center justify-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                        <span id="btnRecordProfileText">Nagraj wzorzec głosu dziecka (5 s)</span>
+                    </button>
+
+                    <div class="grid grid-cols-3 gap-2">
+                        <button id="btnCalibrateRoom" type="button" class="col-span-2 py-2.5 px-3 rounded-2xl cozy-inset hover:border-stone-600 text-stone-300 text-xs font-medium active:scale-[0.99] transition flex items-center justify-center gap-1.5">
+                            <span id="btnCalibrateRoomText">Kalibruj tło pokoju (3 s)</span>
+                        </button>
+                        <button id="btnResetProfile" type="button" class="py-2.5 px-3 rounded-2xl cozy-inset hover:border-rose-800/50 text-stone-400 hover:text-rose-200 text-xs font-medium active:scale-[0.99] transition">
+                            Resetuj wzorzec
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Suwaki dostrajania filtrów -->
+                <div class="cozy-inset rounded-2xl p-3.5 flex flex-col gap-3.5">
+                    <div>
+                        <div class="flex justify-between text-xs mb-2">
+                            <span class="text-stone-300 font-medium">Czułość głośności</span>
+                            <span id="sensVal" class="font-mono text-amber-200">Średnia</span>
+                        </div>
+                        <input id="sliderSensitivity" type="range" min="1" max="10" value="6" class="cozy-slider w-full">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-2">
+                            <span class="text-stone-300 font-medium">Wymagane dopasowanie głosu</span>
+                            <span id="matchVal" class="font-mono text-amber-200">72%</span>
+                        </div>
+                        <input id="sliderMatch" type="range" min="50" max="92" value="72" class="cozy-slider w-full">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-2">
+                            <span class="text-stone-300 font-medium">Czas trwania przed reakcją</span>
+                            <span id="durVal" class="font-mono text-amber-200">2.0 s</span>
+                        </div>
+                        <input id="sliderDuration" type="range" min="1.5" max="4.0" step="0.5" value="2.0" class="cozy-slider w-full">
+                    </div>
+                </div>
+            </div>
+        </details>
+
+        <!-- KARTA 4: Historia ostatnich wybudzeń -->
+        <section class="cozy-card rounded-3xl p-5">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                    <svg class="w-4 h-4 text-amber-400/80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <h2 class="text-xs font-bold text-stone-300 uppercase tracking-wider">Ostatnie wybudzenia</h2>
+                </div>
+                <button id="btnClearLog" type="button" class="text-[11px] font-medium text-stone-400 hover:text-amber-200 transition px-2 py-0.5 rounded-lg">
+                    Wyczyść
                 </button>
             </div>
-
-            <!-- Przyciski kalibracji -->
-            <div class="grid grid-cols-1 gap-2">
-                <button id="btnRecordProfile" type="button" class="w-full py-3 px-4 rounded-xl bg-amber-950/50 border border-amber-700/60 hover:bg-amber-900/50 text-amber-200 text-xs font-semibold active:scale-[0.99] transition flex items-center justify-center gap-2">
-                    <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-                    <span id="btnRecordProfileText">Nagraj wzorzec głosu dziecka (5 s)</span>
-                </button>
-
-                <button id="btnCalibrateRoom" type="button" class="w-full py-2.5 px-4 rounded-xl bg-oled border border-cardBorder hover:bg-slate-800/50 text-slate-300 text-xs font-medium active:scale-[0.99] transition flex items-center justify-center gap-2">
-                    <span id="btnCalibrateRoomText">Kalibruj tło pokoju (3 s)</span>
-                </button>
-            </div>
-
-            <!-- Suwaki dostrajania filtrów -->
-            <div class="pt-2 border-t border-cardBorder flex flex-col gap-3">
-                <div>
-                    <div class="flex justify-between text-xs mb-1.5">
-                        <span class="text-slate-400">Czułość głośności</span>
-                        <span id="sensVal" class="font-mono text-slate-300">Średnia</span>
-                    </div>
-                    <input id="sliderSensitivity" type="range" min="1" max="10" value="6" class="w-full">
-                </div>
-
-                <div>
-                    <div class="flex justify-between text-xs mb-1.5">
-                        <span class="text-slate-400">Wymagane dopasowanie głosu</span>
-                        <span id="matchVal" class="font-mono text-slate-300">72%</span>
-                    </div>
-                    <input id="sliderMatch" type="range" min="50" max="92" value="72" class="w-full">
-                </div>
-
-                <div>
-                    <div class="flex justify-between text-xs mb-1.5">
-                        <span class="text-slate-400">Czas trwania przed reakcją</span>
-                        <span id="durVal" class="font-mono text-slate-300">2.0 s</span>
-                    </div>
-                    <input id="sliderDuration" type="range" min="1.5" max="4.0" step="0.5" value="2.0" class="w-full">
-                </div>
-            </div>
-        </section>
-
-        <!-- Karta 4: Log ostatnich wybudzeń -->
-        <section class="bg-card border border-cardBorder rounded-2xl p-4">
-            <div class="flex items-center justify-between mb-2">
-                <h2 class="text-xs font-semibold text-slate-300 uppercase tracking-wider">Ostatnie wybudzenia</h2>
-                <button id="btnClearLog" type="button" class="text-[11px] text-slate-500 hover:text-slate-300">Wyczyść</button>
-            </div>
-            <ul id="wakeLogList" class="text-xs text-slate-400 flex flex-col gap-1.5 max-h-32 overflow-y-auto">
-                <li class="text-slate-500 italic">Brak zarejestrowanych wybudzeń</li>
+            <ul id="wakeLogList" class="text-xs text-stone-400 flex flex-col gap-2 max-h-36 overflow-y-auto pr-0.5">
+                <li class="text-stone-500 italic py-1">Spokojna noc — brak zarejestrowanych wybudzeń</li>
             </ul>
         </section>
 
-        <!-- Karta 5: Instrukcja bezpieczeństwa -->
-        <details class="bg-card border border-cardBorder rounded-2xl p-4 text-xs text-slate-400 group">
-            <summary class="font-semibold text-slate-300 cursor-pointer list-none flex items-center justify-between">
-                <span>Ważne zasady bezpieczeństwa i użytkowania</span>
-                <svg class="w-4 h-4 text-slate-500 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                </svg>
+        <!-- KARTA 5 (Rozwijana): Zasady bezpieczeństwa i wskazówki -->
+        <details class="cozy-card rounded-3xl p-5 text-xs text-stone-400">
+            <summary class="font-bold text-stone-300 cursor-pointer flex items-center justify-between gap-3 select-none">
+                <span class="flex items-center gap-2">
+                    <svg class="w-4 h-4 text-emerald-400/85 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                    </svg>
+                    Zasady bezpieczeństwa i pracy w tle
+                </span>
+                <div class="w-8 h-8 rounded-xl cozy-inset flex items-center justify-center text-stone-400 shrink-0">
+                    <svg class="details-chevron w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                </div>
             </summary>
-            <ul class="mt-3 space-y-2 list-disc pl-4 text-slate-400 leading-relaxed">
-                <li><strong>Odległość:</strong> Połóż telefon minimum <strong>1,5–2 metry</strong> od główki dziecka (poza łóżeczkiem, np. na komodzie).</li>
-                <li><strong>Tryb Nie przeszkadzać:</strong> Włącz tryb skupienia lub „Nie przeszkadzać”, aby powiadomienia i połączenia nie wybudziły malucha ani nie przerwały sesji audio.</li>
-                <li><strong>Głośność:</strong> Ustaw cichy poziom (jak spokojny prysznic w tle, zazwyczaj 20–50% na suwaku).</li>
-                <li><strong>Wyciszanie 5 min:</strong> Po upływie wybranego czasu (np. 15 lub 30 min) szum nie urywa się nagle, lecz bardzo powoli cichnie przez kolejne 5 minut.</li>
-                <li><strong>Praca w tle na iOS:</strong> Aplikacja podtrzymuje sesję audio po zablokowaniu ekranu, o ile inna aplikacja (np. YouTube, Instagram, Aparat) nie przejmie dźwięku. Dla 100% stabilności przez całą noc najlepiej użyć przycisku <strong>„Wygaś ekran”</strong> na górze.</li>
+            <ul class="mt-3.5 pt-3.5 border-t border-amber-100/10 space-y-2.5 list-disc pl-4 text-stone-400 leading-relaxed">
+                <li><strong class="text-stone-200">Bezpieczna odległość:</strong> Połóż telefon minimum <strong class="text-amber-300/90">1,5–2 metry</strong> od główki dziecka (poza łóżeczkiem, np. na komodzie).</li>
+                <li><strong class="text-stone-200">Tryb Skupienia / Nie przeszkadzać:</strong> Włącz go na czas snu, aby powiadomienia i połączenia nie wybudziły malucha ani nie przerwały sesji audio.</li>
+                <li><strong class="text-stone-200">Głośność:</strong> Utrzymuj delikatny poziom (20–50% na suwaku — jak cichy prysznic w oddali).</li>
+                <li><strong class="text-stone-200">Wyciszanie 5 min:</strong> Po upływie wybranego czasu szum nie urywa się nagle, lecz logarytmicznie cichnie przez kolejne 5 minut.</li>
+                <li><strong class="text-stone-200">Praca w tle na iOS:</strong> Aplikacja podtrzymuje sesję po zablokowaniu ekranu, o ile inna aplikacja (np. YouTube, Instagram, Aparat) nie przejmie dźwięku. Na ładowarce najpewniej użyć przycisku <strong class="text-amber-300/90">„Wygaś ekran”</strong> na górze.</li>
             </ul>
         </details>
 
-    </div>
+    </main>
 
     <script>
         /**
-         * INTELIGENTNY SZUMIŚ - 100% lokalna aplikacja Web Audio API
-         * Wersja z 5-minutowym łagodnym wyciszaniem, pełną kompatybilnością iOS Safari i zapisem ustawień.
+         * INTELIGENTNY SZUMIŚ — Cozy Night Nursery Edition
+         * 100% lokalna synteza Web Audio API, detekcja FFT (Cosine Similarity),
+         * 5-minutowe logarytmiczne wyciszanie oraz pełne wsparcie tła na iOS Safari.
          */
         (() => {
+            // --- STAŁE KONFIGURACYJNE I KLUCZE PAMIĘCI ---
             const NUM_BANDS = 24;
             const BAND_MIN_HZ = 250;
             const BAND_MAX_HZ = 2500;
-            const FADE_OUT_SECONDS = 300; // 5 minut spokojnego, logarytmicznego wyciszania
+            const FADE_OUT_SECONDS = 300; // 5 minut łagodnego wyciszania
+            const RING_CIRCUMFERENCE = 2 * Math.PI * 88; // ≈ 552.92 dla r=88
+
             const STORAGE_KEY_PROFILE = 'szumis_baby_profile_v1';
             const STORAGE_KEY_LOG = 'szumis_wake_log_v1';
             const STORAGE_KEY_SETTINGS = 'szumis_settings_v1';
@@ -379,6 +745,7 @@
                 9: 'Bardzo wysoka', 10: 'Maks.'
             };
 
+            // --- STAN APLIKACJI ---
             const state = {
                 isPlaying: false,
                 isFadingOut: false,
@@ -388,10 +755,11 @@
                 selectedSound: 'pink',
                 volume: 0.35,
                 timerMinutes: 30,
+                totalTimerSeconds: 1800,
                 remainingSeconds: 0,
                 timerInterval: null,
 
-                // Parametry detekcji
+                // Parametry detekcji płaczu
                 roomNoiseFloor: 0.015,
                 sensitivity: 6,
                 requiredMatch: 0.72,
@@ -399,24 +767,31 @@
                 detectedDuration: 0,
                 lastFrameTime: 0,
 
-                // Profil widmowy dziecka (24 pasma, znormalizowany wektor L2)
+                // Wektor profilu widmowego dziecka (24 pasma, znormalizowany L2)
                 babyProfile: null,
                 isCustomProfile: false,
                 wakeLog: []
             };
 
+            // --- REFERENCJE DOM ---
             const el = {
+                body: document.body,
                 statusDot: document.getElementById('statusDot'),
                 statusLabel: document.getElementById('statusLabel'),
                 btnNightMode: document.getElementById('btnNightMode'),
                 nightOverlay: document.getElementById('nightOverlay'),
+                nightPixelShiftBox: document.getElementById('nightPixelShiftBox'),
+                nightClock: document.getElementById('nightClock'),
                 nightStatusText: document.getElementById('nightStatusText'),
+                nightSubTimer: document.getElementById('nightSubTimer'),
+                progressRing: document.getElementById('progressRing'),
                 btnTogglePlay: document.getElementById('btnTogglePlay'),
                 iconPlay: document.getElementById('iconPlay'),
                 iconStop: document.getElementById('iconStop'),
                 playBtnText: document.getElementById('playBtnText'),
                 timerLabel: document.getElementById('timerLabel'),
                 timerDisplay: document.getElementById('timerDisplay'),
+                activeSoundBadge: document.getElementById('activeSoundBadge'),
                 volumeSlider: document.getElementById('volumeSlider'),
                 volumeLabel: document.getElementById('volumeLabel'),
                 toggleAutoListen: document.getElementById('toggleAutoListen'),
@@ -446,6 +821,7 @@
                 toastContainer: document.getElementById('toastContainer')
             };
 
+            // --- ZMIENNE AUDIO I SYSTEMOWE ---
             let audioCtx = null;
             let masterGain = null;
             let activeNodes = [];
@@ -458,34 +834,40 @@
             let listenTimerId = null;
 
             let wakeLock = null;
+            let nightClockTimer = null;
+            let lastShiftMinute = -1;
 
-            // --- UTRZYMANIE PRACY W TLE NA iOS SAFARI ---
+            // --- PODTRZYMANIE PRACY W TLE NA iOS SAFARI (Cichy strumień WAV 8 kHz) ---
             const iosKeepAliveAudio = (() => {
-                const sampleRate = 8000;
-                const buffer = new ArrayBuffer(44 + sampleRate);
-                const view = new DataView(buffer);
-                const write = (off, str) => {
-                    for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
-                };
-                write(0, 'RIFF');
-                view.setUint32(4, 36 + sampleRate, true);
-                write(8, 'WAVEfmt ');
-                view.setUint32(16, 16, true);
-                view.setUint16(20, 1, true);
-                view.setUint16(22, 1, true);
-                view.setUint32(24, sampleRate, true);
-                view.setUint32(28, sampleRate, true);
-                view.setUint16(32, 1, true);
-                view.setUint16(34, 8, true);
-                write(36, 'data');
-                view.setUint32(40, sampleRate, true);
-                for (let i = 0; i < sampleRate; i++) view.setUint8(44 + i, 128);
+                try {
+                    const sampleRate = 8000;
+                    const buffer = new ArrayBuffer(44 + sampleRate);
+                    const view = new DataView(buffer);
+                    const write = (off, str) => {
+                        for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+                    };
+                    write(0, 'RIFF');
+                    view.setUint32(4, 36 + sampleRate, true);
+                    write(8, 'WAVEfmt ');
+                    view.setUint32(16, 16, true);
+                    view.setUint16(20, 1, true);
+                    view.setUint16(22, 1, true);
+                    view.setUint32(24, sampleRate, true);
+                    view.setUint32(28, sampleRate, true);
+                    view.setUint16(32, 1, true);
+                    view.setUint16(34, 8, true);
+                    write(36, 'data');
+                    view.setUint32(40, sampleRate, true);
+                    for (let i = 0; i < sampleRate; i++) view.setUint8(44 + i, 128);
 
-                const audio = new Audio(URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' })));
-                audio.loop = true;
-                audio.playsInline = true;
-                audio.volume = 0.01;
-                return audio;
+                    const audio = new Audio(URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' })));
+                    audio.loop = true;
+                    audio.playsInline = true;
+                    audio.volume = 0.01;
+                    return audio;
+                } catch (e) {
+                    return null;
+                }
             })();
 
             function setIosPlayAndRecordSession() {
@@ -497,15 +879,18 @@
             function syncIosBackgroundSession(active) {
                 setIosPlayAndRecordSession();
 
-                if (active) {
-                    if (iosKeepAliveAudio.paused) {
-                        iosKeepAliveAudio.play().catch(() => {});
+                if (iosKeepAliveAudio) {
+                    if (active) {
+                        if (iosKeepAliveAudio.paused) {
+                            iosKeepAliveAudio.play().catch(() => {});
+                        }
+                    } else {
+                        iosKeepAliveAudio.pause();
                     }
-                    if (audioCtx && audioCtx.state === 'suspended') {
-                        audioCtx.resume().catch(() => {});
-                    }
-                } else {
-                    iosKeepAliveAudio.pause();
+                }
+
+                if (active && audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
                 }
 
                 updateMediaSession();
@@ -525,14 +910,14 @@
                     statusTitle = state.isFadingOut ? `${name} — wyciszanie` : `${name} — usypianie`;
                 }
 
-                navigator.mediaSession.metadata = new MediaMetadata({
-                    title: statusTitle,
-                    artist: 'Inteligentny Szumiś',
-                    album: state.autoListen ? 'Auto-nasłuch włączony' : 'Tryb ręczny'
-                });
-                navigator.mediaSession.playbackState = 'playing';
-
                 try {
+                    navigator.mediaSession.metadata = new MediaMetadata({
+                        title: statusTitle,
+                        artist: 'Inteligentny Szumiś',
+                        album: state.autoListen ? 'Auto-nasłuch włączony' : 'Tryb ręczny'
+                    });
+                    navigator.mediaSession.playbackState = 'playing';
+
                     navigator.mediaSession.setActionHandler('pause', () => {
                         if (state.isPlaying) stopSound(false, false);
                         if (state.isListening) stopListening();
@@ -543,68 +928,167 @@
                 } catch (e) {}
             }
 
-            // --- FUNKCJE POMOCNICZE UI ---
+            // --- FUNKCJE POMOCNICZE INTERFEJSU I WIZUALIZACJI ---
             function showToast(message, type = 'info') {
                 const toast = document.createElement('div');
                 const colors = {
-                    info: 'bg-slate-900/95 border-slate-700 text-slate-200',
-                    success: 'bg-emerald-950/95 border-emerald-700/70 text-emerald-200',
-                    warn: 'bg-amber-950/95 border-amber-700/70 text-amber-200',
-                    error: 'bg-rose-950/95 border-rose-800/70 text-rose-200'
+                    info: 'bg-stone-900/95 border-stone-700/80 text-stone-200',
+                    success: 'bg-emerald-950/95 border-emerald-700/60 text-emerald-100',
+                    warn: 'bg-amber-950/95 border-amber-700/60 text-amber-100',
+                    error: 'bg-rose-950/95 border-rose-800/60 text-rose-100'
                 };
-                toast.className = `px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl text-center transition-all duration-300 ${colors[type] || colors.info}`;
+                toast.className = `px-4 py-3 rounded-2xl border text-xs font-medium shadow-2xl backdrop-blur-md text-center transition-all duration-300 ${colors[type] || colors.info}`;
                 toast.textContent = message;
                 el.toastContainer.appendChild(toast);
                 setTimeout(() => {
                     toast.style.opacity = '0';
+                    toast.style.transform = 'translateY(-6px)';
                     setTimeout(() => toast.remove(), 300);
-                }, 3200);
+                }, 3300);
+            }
+
+            /**
+             * Aktualizuje wypełnienie gradientowe suwaka range
+             */
+            function syncSliderFill(sliderEl, mode = 'amber') {
+                const min = Number(sliderEl.min) || 0;
+                const max = Number(sliderEl.max) || 100;
+                const val = Number(sliderEl.value) || 0;
+                const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+                sliderEl.style.setProperty('--fill-pct', `${pct}%`);
+
+                if (mode === 'warn') {
+                    sliderEl.style.setProperty('--slider-color', '#e11d48');
+                    sliderEl.style.setProperty('--slider-color-end', '#fb7185');
+                    sliderEl.style.setProperty('--slider-thumb-border', '#e11d48');
+                    sliderEl.style.setProperty('--slider-glow', 'rgba(225, 29, 72, 0.4)');
+                } else {
+                    sliderEl.style.setProperty('--slider-color', '#d97706');
+                    sliderEl.style.setProperty('--slider-color-end', '#fbbf24');
+                    sliderEl.style.setProperty('--slider-thumb-border', '#d97706');
+                    sliderEl.style.setProperty('--slider-glow', 'rgba(229, 146, 40, 0.35)');
+                }
+            }
+
+            /**
+             * Aktualizuje okrągły pierścień postępu wokół Misia Szumisia
+             */
+            function updateProgressRing(customFraction = null) {
+                if (!el.progressRing) return;
+
+                if (state.isPlaying) {
+                    if (state.isFadingOut) {
+                        el.progressRing.setAttribute('stroke', 'url(#ringFadeGrad)');
+                        const frac = Math.max(0, Math.min(1, state.remainingSeconds / FADE_OUT_SECONDS));
+                        el.progressRing.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - frac));
+                    } else if (state.totalTimerSeconds > 0) {
+                        el.progressRing.setAttribute('stroke', 'url(#ringAmberGrad)');
+                        const frac = Math.max(0, Math.min(1, state.remainingSeconds / state.totalTimerSeconds));
+                        el.progressRing.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - frac));
+                    } else {
+                        // Tryb nieskończony (∞) — pełny ciepły pierścień
+                        el.progressRing.setAttribute('stroke', 'url(#ringAmberGrad)');
+                        el.progressRing.style.strokeDashoffset = '0';
+                    }
+                } else if (state.isListening) {
+                    el.progressRing.setAttribute('stroke', 'url(#ringListenGrad)');
+                    const frac = customFraction !== null ? customFraction : 0.12;
+                    el.progressRing.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - Math.max(0.08, Math.min(1, frac))));
+                } else {
+                    el.progressRing.setAttribute('stroke', 'url(#ringAmberGrad)');
+                    el.progressRing.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
+                }
+            }
+
+            /**
+             * Aktualizuje zegar czasu rzeczywistego i ochronę pikseli OLED w trybie wygaszenia ekranu
+             */
+            function updateNightOverlayClock() {
+                const now = new Date();
+                const hh = String(now.getHours()).padStart(2, '0');
+                const mm = String(now.getMinutes()).padStart(2, '0');
+                el.nightClock.textContent = `${hh}:${mm}`;
+
+                if (state.isPlaying) {
+                    const timeTxt = el.timerDisplay.textContent;
+                    el.nightSubTimer.textContent = state.isFadingOut
+                        ? `Wyciszanie: ${timeTxt}`
+                        : (state.timerMinutes > 0 ? `Pozostało: ${timeTxt}` : 'Odtwarzanie ciągłe (∞)');
+                } else if (state.isListening) {
+                    el.nightSubTimer.textContent = 'Mikrofon czuwa nad snem';
+                } else {
+                    el.nightSubTimer.textContent = '';
+                }
+
+                // Co minutę delikatne przesunięcie o kilka pikseli (ochrona przed wypalaniem OLED)
+                const currentMinute = now.getMinutes();
+                if (currentMinute !== lastShiftMinute) {
+                    lastShiftMinute = currentMinute;
+                    const dx = Math.round(Math.sin(currentMinute * 1.7) * 10);
+                    const dy = Math.round(Math.cos(currentMinute * 1.3) * 12);
+                    el.nightPixelShiftBox.style.transform = `translate(${dx}px, ${dy}px)`;
+                }
             }
 
             function updateStatusUI() {
+                // Ustawienie trybu poświaty tła i animacji misia
+                if (state.isPlaying) {
+                    el.body.dataset.mode = state.isFadingOut ? 'fading' : 'playing';
+                } else if (state.isListening) {
+                    el.body.dataset.mode = 'listening';
+                } else {
+                    el.body.dataset.mode = 'idle';
+                }
+
                 if (state.isCalibrating) {
                     el.statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
-                    el.statusLabel.textContent = 'Kalibracja...';
+                    el.statusLabel.textContent = 'Kalibracja mikrofonu...';
                     el.nightStatusText.textContent = 'Kalibracja w toku...';
                 } else if (state.isPlaying) {
-                    el.statusDot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-soft-pulse';
-                    el.statusLabel.textContent = state.isFadingOut ? 'Łagodne wyciszanie (5 min)...' : 'Odtwarzam szum';
-                    el.nightStatusText.textContent = state.isFadingOut ? 'Spokojne wyciszanie szumu...' : 'Odtwarzam kojący szum';
+                    el.statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-dot-pulse';
+                    el.statusLabel.textContent = state.isFadingOut ? 'Wyciszanie (5 min)...' : `Gra: ${SOUND_NAMES[state.selectedSound]}`;
+                    el.nightStatusText.textContent = state.isFadingOut ? 'Spokojne wyciszanie szumu' : `Kojący szum (${SOUND_NAMES[state.selectedSound]})`;
                 } else if (state.isListening) {
-                    el.statusDot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-soft-pulse';
-                    el.statusLabel.textContent = 'Nasłuchuję dziecka...';
-                    el.nightStatusText.textContent = 'Czujnik snu aktywny — nasłuchuję dziecka';
+                    el.statusDot.className = 'w-2 h-2 rounded-full bg-indigo-400 animate-dot-pulse';
+                    el.statusLabel.textContent = 'Czujnik snu czuwa...';
+                    el.nightStatusText.textContent = 'Czujnik snu aktywny';
                 } else {
-                    el.statusDot.className = 'w-2 h-2 rounded-full bg-slate-600';
-                    el.statusLabel.textContent = 'Gotowy';
+                    el.statusDot.className = 'w-2 h-2 rounded-full bg-stone-600';
+                    el.statusLabel.textContent = 'Gotowy do snu';
                     el.nightStatusText.textContent = 'Tryb nocny (czuwanie)';
                 }
 
+                // Styl głównego przycisku Play / Stop
                 if (state.isPlaying) {
                     el.iconPlay.classList.add('hidden');
                     el.iconStop.classList.remove('hidden');
-                    el.playBtnText.textContent = 'Zatrzymaj';
-                    el.btnTogglePlay.classList.remove('bg-amber-700/90', 'hover:bg-amber-600/90');
-                    el.btnTogglePlay.classList.add('bg-slate-800', 'hover:bg-slate-700', 'border', 'border-amber-700/50');
+                    el.playBtnText.textContent = 'Zatrzymaj szum';
+                    el.btnTogglePlay.className = 'w-full py-4 px-6 rounded-2xl bg-stone-900/90 hover:bg-stone-800/90 border border-amber-500/40 active:scale-[0.98] text-amber-100 font-bold text-base transition-all flex items-center justify-center gap-2.5 shadow-lg';
                 } else {
                     el.iconPlay.classList.remove('hidden');
                     el.iconStop.classList.add('hidden');
                     el.playBtnText.textContent = 'Włącz szum';
-                    el.btnTogglePlay.classList.add('bg-amber-700/90', 'hover:bg-amber-600/90');
-                    el.btnTogglePlay.classList.remove('bg-slate-800', 'hover:bg-slate-700', 'border', 'border-amber-700/50');
+                    el.btnTogglePlay.className = 'w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-amber-600 via-amber-500 to-orange-500 hover:brightness-105 active:scale-[0.98] text-stone-950 font-bold text-base transition-all flex items-center justify-center gap-2.5 shadow-lg shadow-amber-950/50';
                 }
 
-                el.btnListenNowText.textContent = state.isListening
-                    ? 'Zatrzymaj nasłuch'
-                    : 'Przejdź od razu do nasłuchu';
+                // Styl przycisku nasłuchu
+                if (state.isListening) {
+                    el.btnListenNowText.textContent = 'Zatrzymaj nasłuch teraz';
+                    el.btnListenNow.classList.add('border-indigo-500/50', 'bg-indigo-950/40');
+                } else {
+                    el.btnListenNowText.textContent = 'Przejdź od razu do nasłuchu';
+                    el.btnListenNow.classList.remove('border-indigo-500/50', 'bg-indigo-950/40');
+                }
 
+                updateProgressRing();
+                updateNightOverlayClock();
                 updateMediaSession();
             }
 
             function resetTimerBoxUI() {
                 el.timerLabel.textContent = 'Pozostało';
-                el.timerLabel.className = 'text-[10px] uppercase tracking-wider text-slate-500';
-                el.timerDisplay.textContent = '--:--';
+                el.timerLabel.className = 'text-[11px] font-semibold uppercase tracking-widest text-stone-400';
+                el.timerDisplay.textContent = state.timerMinutes > 0 ? `${String(state.timerMinutes).padStart(2, '0')}:00` : '∞';
             }
 
             // --- SCREEN WAKE LOCK API ---
@@ -634,7 +1118,7 @@
                 }
             });
 
-            // --- ZAPIS I ODCZYT PROFILU ORAZ USTAWIEŃ ---
+            // --- WZORZEC WIDMOWY I PAMIĘĆ LOKALNA (localStorage) ---
             function getDefaultBabyProfile() {
                 const raw = new Float32Array(NUM_BANDS);
                 for (let i = 0; i < NUM_BANDS; i++) {
@@ -676,41 +1160,65 @@
             }
 
             function applySettingsToUI() {
+                el.activeSoundBadge.textContent = SOUND_NAMES[state.selectedSound] || 'Szum różowy';
+
+                // Styl kafelków dźwięku
                 document.querySelectorAll('.sound-btn').forEach(b => {
                     const active = b.dataset.sound === state.selectedSound;
-                    b.classList.toggle('bg-amber-950/40', active);
-                    b.classList.toggle('border-amber-700/70', active);
-                    b.classList.toggle('text-amber-200', active);
-                    b.classList.toggle('bg-oled', !active);
-                    b.classList.toggle('border-cardBorder', !active);
-                    b.classList.toggle('text-slate-300', !active);
+                    const iconBox = b.querySelector('.sound-icon');
+                    const subTxt = b.querySelector('.sound-sub');
+
+                    if (active) {
+                        b.className = (b.dataset.sound === 'rain' ? 'sound-btn col-span-2 p-3 rounded-2xl border text-left transition-all active:scale-[0.99] flex items-center justify-between gap-3 ' : 'sound-btn p-3 rounded-2xl border text-left transition-all active:scale-[0.98] flex items-start gap-2.5 ') +
+                            'bg-gradient-to-br from-amber-950/75 to-stone-900/90 border-amber-500/60 text-amber-100 shadow-md shadow-amber-950/30';
+                        if (iconBox) iconBox.className = 'sound-icon w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-amber-500/20 text-amber-300 border border-amber-400/30';
+                        if (subTxt) subTxt.className = 'sound-sub text-[11px] leading-tight mt-0.5 text-amber-200/75';
+                    } else {
+                        b.className = (b.dataset.sound === 'rain' ? 'sound-btn col-span-2 p-3 rounded-2xl border text-left transition-all active:scale-[0.99] flex items-center justify-between gap-3 ' : 'sound-btn p-3 rounded-2xl border text-left transition-all active:scale-[0.98] flex items-start gap-2.5 ') +
+                            'cozy-inset hover:border-stone-700 text-stone-300';
+                        if (iconBox) iconBox.className = 'sound-icon w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-stone-900/90 text-stone-400 border border-stone-800';
+                        if (subTxt) subTxt.className = 'sound-sub text-[11px] leading-tight mt-0.5 text-stone-500';
+                    }
                 });
 
+                // Głośność i pasek postępu
                 const volPct = Math.round(state.volume * 100);
                 el.volumeSlider.value = volPct;
-                const tag = volPct <= 55 ? '(bezpieczna)' : '(uwaga: głośno)';
+                const isSafe = volPct <= 55;
+                const tag = isSafe ? '(bezpieczna)' : '(uwaga: głośno)';
                 el.volumeLabel.textContent = `${volPct}% ${tag}`;
-                el.volumeLabel.className = volPct <= 55 ? 'text-amber-400/90 font-mono' : 'text-rose-400 font-mono';
+                el.volumeLabel.className = isSafe
+                    ? 'text-amber-300 font-mono text-xs font-medium'
+                    : 'text-rose-400 font-mono text-xs font-semibold';
+                syncSliderFill(el.volumeSlider, isSafe ? 'amber' : 'warn');
 
+                // Pigułki timera
                 document.querySelectorAll('.timer-btn').forEach(b => {
                     const active = Number(b.dataset.min) === state.timerMinutes;
-                    b.classList.toggle('bg-amber-950/40', active);
-                    b.classList.toggle('border-amber-700/70', active);
-                    b.classList.toggle('text-amber-200', active);
-                    b.classList.toggle('bg-oled', !active);
-                    b.classList.toggle('border-cardBorder', !active);
-                    b.classList.toggle('text-slate-400', !active);
+                    if (active) {
+                        b.className = 'timer-btn py-2.5 rounded-2xl text-xs font-bold border active:scale-95 transition-all bg-amber-500/20 border-amber-500/60 text-amber-200 shadow-sm';
+                    } else {
+                        b.className = 'timer-btn py-2.5 rounded-2xl text-xs font-semibold border active:scale-95 transition-all cozy-inset text-stone-400 hover:text-stone-200';
+                    }
                 });
 
+                if (!state.isPlaying) {
+                    resetTimerBoxUI();
+                }
+
+                // Suwaki dostrajania czujnika
                 el.sliderSensitivity.value = state.sensitivity;
                 el.sensVal.textContent = SENS_LABELS[state.sensitivity] || state.sensitivity;
+                syncSliderFill(el.sliderSensitivity);
 
                 const matchPct = Math.round(state.requiredMatch * 100);
                 el.sliderMatch.value = matchPct;
                 el.matchVal.textContent = `${matchPct}%`;
+                syncSliderFill(el.sliderMatch);
 
                 el.sliderDuration.value = state.requiredDuration;
                 el.durVal.textContent = `${state.requiredDuration.toFixed(1)} s`;
+                syncSliderFill(el.sliderDuration);
             }
 
             function loadSavedData() {
@@ -738,7 +1246,7 @@
                             state.babyProfile = new Float32Array(arr);
                             state.isCustomProfile = true;
                             el.profileStatusText.textContent = 'Aktywny: Zapisany profil Twojego dziecka ✓';
-                            el.profileStatusText.className = 'text-[11px] text-emerald-400/90 mt-0.5';
+                            el.profileStatusText.className = 'text-[11px] text-emerald-300/90 mt-0.5 truncate';
                         }
                     }
                 } catch (e) {}
@@ -768,19 +1276,22 @@
 
             function renderWakeLog() {
                 if (!state.wakeLog.length) {
-                    el.wakeLogList.innerHTML = '<li class="text-slate-500 italic">Brak zarejestrowanych wybudzeń</li>';
+                    el.wakeLogList.innerHTML = '<li class="text-stone-500 italic py-1">Spokojna noc — brak zarejestrowanych wybudzeń</li>';
                     return;
                 }
                 el.wakeLogList.innerHTML = state.wakeLog.map(item => `
-                    <li class="flex items-center justify-between py-1 px-2 rounded-lg bg-oled border border-cardBorder/60">
-                        <span class="font-mono text-slate-300">${item.time}</span>
-                        <span class="text-amber-400/90">Dopasowanie: <strong>${item.match}%</strong></span>
+                    <li class="flex items-center justify-between py-2 px-3 rounded-2xl cozy-inset">
+                        <span class="font-mono text-stone-200">${item.time}</span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-200 text-[11px]">
+                            Dopasowanie: <strong class="font-mono">${item.match}%</strong>
+                        </span>
                     </li>
                 `).join('');
             }
 
-            // --- GENERATOR DŹWIĘKÓW (WEB AUDIO API) ---
+            // --- SYNTEZA DŹWIĘKÓW KOJĄCYCH (WEB AUDIO API) ---
             function ensureAudioContext() {
+                // Stałe wymuszenie play-and-record przed utworzeniem AudioContext eliminuje konflikty mikrofonu na iOS
                 setIosPlayAndRecordSession();
 
                 if (!audioCtx) {
@@ -808,6 +1319,7 @@
                         data[i] = (Math.random() * 2 - 1) * 0.45;
                     }
                 } else if (type === 'pink') {
+                    // Filtr Paula Kelleta
                     let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
                     for (let i = 0; i < length; i++) {
                         const white = Math.random() * 2 - 1;
@@ -859,6 +1371,7 @@
                 const now = audioCtx.currentTime;
                 masterGain = audioCtx.createGain();
                 masterGain.gain.setValueAtTime(0.0001, now);
+                // Płynny 3-sekundowy fade-in
                 masterGain.gain.linearRampToValueAtTime(state.volume, now + 3.0);
                 masterGain.connect(audioCtx.destination);
 
@@ -917,6 +1430,7 @@
                     src.start(now);
                     activeNodes.push(src, lpf);
 
+                    // Bicie serca mamy ~70 BPM (co 857 ms)
                     const triggerBeat = (delay, freqStart, gainPeak) => {
                         if (!audioCtx || !masterGain || !state.isPlaying) return;
                         const t = audioCtx.currentTime + delay;
@@ -962,21 +1476,21 @@
 
                 if (!state.isPlaying) {
                     resetTimerBoxUI();
+                    updateStatusUI();
                     if (transitionToListen) startListening();
                     return;
                 }
 
                 if (smooth && audioCtx && masterGain) {
                     state.isFadingOut = true;
-                    el.timerLabel.textContent = 'Wyciszanie';
-                    el.timerLabel.className = 'text-[10px] uppercase tracking-wider text-amber-500/90';
-                    updateStatusUI();
+                    el.timerLabel.textContent = 'Wyciszanie (5 min)';
+                    el.timerLabel.className = 'text-[11px] font-semibold uppercase tracking-widest text-amber-400/95';
 
                     const now = audioCtx.currentTime;
                     const fadeSec = FADE_OUT_SECONDS;
                     const startVol = Math.max(0.001, masterGain.gain.value);
 
-                    // Logarytmiczne ściszanie przez 5 minut + miękkie zejście do pełnego zera w ostatnich 5 s
+                    // Logarytmiczne, naturalne dla ucha wyciszanie przez 5 minut
                     masterGain.gain.cancelScheduledValues(now);
                     masterGain.gain.setValueAtTime(startVol, now);
                     masterGain.gain.exponentialRampToValueAtTime(0.0004, now + fadeSec - 5);
@@ -985,10 +1499,13 @@
                     const fadeEndTime = Date.now() + fadeSec * 1000;
                     state.remainingSeconds = fadeSec;
                     updateTimerDisplay();
+                    updateStatusUI();
 
                     state.timerInterval = setInterval(() => {
                         state.remainingSeconds = Math.max(0, Math.ceil((fadeEndTime - Date.now()) / 1000));
                         updateTimerDisplay();
+                        updateProgressRing();
+                        if (!el.nightOverlay.classList.contains('hidden')) updateNightOverlayClock();
 
                         if (state.remainingSeconds <= 0) {
                             clearInterval(state.timerInterval);
@@ -1028,22 +1545,29 @@
                     state.timerInterval = null;
                 }
 
-                el.timerLabel.textContent = 'Pozostało';
-                el.timerLabel.className = 'text-[10px] uppercase tracking-wider text-slate-500';
+                el.timerLabel.textContent = minutes > 0 ? 'Pozostało' : 'Tryb ciągły';
+                el.timerLabel.className = 'text-[11px] font-semibold uppercase tracking-widest text-stone-400';
 
                 if (!minutes || minutes <= 0) {
+                    state.totalTimerSeconds = 0;
                     state.remainingSeconds = 0;
                     el.timerDisplay.textContent = '∞';
+                    updateProgressRing();
                     return;
                 }
 
-                const endTime = Date.now() + minutes * 60 * 1000;
-                state.remainingSeconds = minutes * 60;
+                state.totalTimerSeconds = minutes * 60;
+                state.remainingSeconds = state.totalTimerSeconds;
+                const endTime = Date.now() + state.totalTimerSeconds * 1000;
                 updateTimerDisplay();
+                updateProgressRing();
 
                 state.timerInterval = setInterval(() => {
                     state.remainingSeconds = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
                     updateTimerDisplay();
+                    updateProgressRing();
+                    if (!el.nightOverlay.classList.contains('hidden')) updateNightOverlayClock();
+
                     if (state.remainingSeconds <= 0) {
                         clearInterval(state.timerInterval);
                         state.timerInterval = null;
@@ -1058,7 +1582,7 @@
                 el.timerDisplay.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
             }
 
-            // --- MIKROFON I ANALIZA WIDMA (FFT) ---
+            // --- MIKROFON I ANALIZA WIDMA FFT ---
             async function ensureMicrophone() {
                 ensureAudioContext();
                 if (micStream && analyser) {
@@ -1067,11 +1591,11 @@
                 }
 
                 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                    showToast('Mikrofon wymaga otwarcia strony przez HTTPS.', 'error');
+                    showToast('Mikrofon wymaga otwarcia aplikacji przez bezpieczny adres HTTPS.', 'error');
                     return false;
                 }
 
-                const wasKeepAlivePlaying = !iosKeepAliveAudio.paused;
+                const wasKeepAlivePlaying = iosKeepAliveAudio && !iosKeepAliveAudio.paused;
                 if (wasKeepAlivePlaying) iosKeepAliveAudio.pause();
 
                 try {
@@ -1107,14 +1631,14 @@
 
                     if (needRestartSound) {
                         startSound(state.isFadingOut ? state.timerMinutes : (state.remainingSeconds > 0 ? Math.ceil(state.remainingSeconds / 60) : 0));
-                    } else if (wasKeepAlivePlaying) {
+                    } else if (wasKeepAlivePlaying && iosKeepAliveAudio) {
                         iosKeepAliveAudio.play().catch(() => {});
                     }
 
                     return true;
                 } catch (err) {
-                    if (wasKeepAlivePlaying) iosKeepAliveAudio.play().catch(() => {});
-                    showToast(`Błąd mikrofonu (${err.name}): ${err.message}`, 'error');
+                    if (wasKeepAlivePlaying && iosKeepAliveAudio) iosKeepAliveAudio.play().catch(() => {});
+                    showToast(`Błąd mikrofonu (${err.name}): sprawdź uprawnienia Safari`, 'error');
                     return false;
                 }
             }
@@ -1124,20 +1648,20 @@
                 const sampleRate = audioCtx.sampleRate;
                 const binSize = sampleRate / analyser.fftSize;
 
-                // 1. Energia niskich częstotliwości (< 250 Hz - dudnienie, auta, kroki)
+                // 1. Niskie częstotliwości (< 250 Hz — odrzucanie dudnienia, aut i kroków)
                 const lowEndBin = Math.floor(250 / binSize);
                 let lowSum = 0;
                 for (let i = 1; i < lowEndBin; i++) lowSum += freqData[i] / 255;
                 const lowEnergy = lowSum / Math.max(1, lowEndBin - 1);
 
-                // 2. Energia pasma głosu dziecka (300 - 1600 Hz)
+                // 2. Energia pasma głosu dziecka (300–1600 Hz)
                 const babyStartBin = Math.floor(300 / binSize);
                 const babyEndBin = Math.floor(1600 / binSize);
                 let babySum = 0;
                 for (let i = babyStartBin; i <= babyEndBin; i++) babySum += freqData[i] / 255;
                 const babyEnergy = babySum / Math.max(1, babyEndBin - babyStartBin + 1);
 
-                // 3. Wektor 24 pasm (logarytmicznie 250 Hz - 2500 Hz)
+                // 3. Wektor 24 pasm logarytmicznych (250–2500 Hz)
                 const rawVec = new Float32Array(NUM_BANDS);
                 for (let b = 0; b < NUM_BANDS; b++) {
                     const f1 = BAND_MIN_HZ * Math.pow(BAND_MAX_HZ / BAND_MIN_HZ, b / NUM_BANDS);
@@ -1179,6 +1703,10 @@
                 state.isListening = true;
                 state.detectedDuration = 0;
                 state.lastFrameTime = performance.now();
+                el.timerLabel.textContent = 'Czujnik snu';
+                el.timerLabel.className = 'text-[11px] font-semibold uppercase tracking-widest text-indigo-300';
+                el.timerDisplay.textContent = 'Czuwa';
+
                 syncIosBackgroundSession(true);
                 requestWakeLock();
                 updateStatusUI();
@@ -1198,6 +1726,7 @@
 
             function stopListening() {
                 stopListeningLoopOnly();
+                resetTimerBoxUI();
                 if (!state.isPlaying) {
                     syncIosBackgroundSession(false);
                     releaseWakeLock();
@@ -1213,6 +1742,7 @@
                 el.meterDurationBar.style.width = '0%';
                 el.meterDurationText.textContent = '0.0 s';
                 el.filterReasonText.textContent = 'Nasłuch nieaktywny';
+                el.filterReasonText.className = 'px-3 py-1 rounded-full bg-stone-900/80 border border-stone-800 text-[11px] text-stone-400 font-medium text-center';
             }
 
             function listenLoop() {
@@ -1242,21 +1772,23 @@
                 if (isLoudEnough && isNotRumble && isVoiceMatch) {
                     state.detectedDuration += dt;
                     el.filterReasonText.textContent = 'Wykryto głos dziecka — potwierdzam...';
-                    el.filterReasonText.className = 'text-[11px] text-emerald-400/90 text-center pt-1 min-h-[18px]';
+                    el.filterReasonText.className = 'px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-600/40 text-[11px] text-emerald-200 font-medium text-center';
                 } else {
                     state.detectedDuration = Math.max(0, state.detectedDuration - dt * 0.85);
 
                     if (!isLoudEnough) {
-                        el.filterReasonText.textContent = 'Cisza w pokoju (poniżej progu)';
-                        el.filterReasonText.className = 'text-[11px] text-slate-500 text-center pt-1 min-h-[18px]';
+                        el.filterReasonText.textContent = 'Cisza w pokoju (spokojny sen)';
+                        el.filterReasonText.className = 'px-3 py-1 rounded-full bg-stone-900/80 border border-stone-800 text-[11px] text-stone-400 font-medium text-center';
                     } else if (!isNotRumble) {
                         el.filterReasonText.textContent = 'Zignorowano: niski hałas tła (dudnienie)';
-                        el.filterReasonText.className = 'text-[11px] text-slate-500 text-center pt-1 min-h-[18px]';
+                        el.filterReasonText.className = 'px-3 py-1 rounded-full bg-stone-900/80 border border-stone-700 text-[11px] text-stone-300 font-medium text-center';
                     } else {
                         el.filterReasonText.textContent = 'Zignorowano: inne brzmienie niż głos dziecka';
-                        el.filterReasonText.className = 'text-[11px] text-amber-500/70 text-center pt-1 min-h-[18px]';
+                        el.filterReasonText.className = 'px-3 py-1 rounded-full bg-amber-950/60 border border-amber-700/40 text-[11px] text-amber-200/90 font-medium text-center';
                     }
                 }
+
+                const durRatio = Math.min(1, state.detectedDuration / state.requiredDuration);
 
                 if (document.visibilityState === 'visible') {
                     el.meterLevelBar.style.width = `${levelPct}%`;
@@ -1264,20 +1796,20 @@
                     el.meterMatchBar.style.width = `${isLoudEnough ? matchPct : 0}%`;
                     el.meterMatchText.textContent = `${isLoudEnough ? matchPct : 0}%`;
 
-                    const durPct = Math.min(100, (state.detectedDuration / state.requiredDuration) * 100);
-                    el.meterDurationBar.style.width = `${durPct}%`;
+                    el.meterDurationBar.style.width = `${durRatio * 100}%`;
                     el.meterDurationText.textContent = `${state.detectedDuration.toFixed(1)} s`;
+                    updateProgressRing(0.12 + durRatio * 0.88);
                 }
 
                 if (state.detectedDuration >= state.requiredDuration) {
                     addWakeLog(matchPct);
-                    showToast(`Wykryto wybudzenie (${matchPct}%) — włączam szum`, 'warn');
+                    showToast(`Wykryto wybudzenie (${matchPct}%) — włączam kojący szum`, 'warn');
                     const reSootheMinutes = state.timerMinutes > 0 ? state.timerMinutes : 20;
                     startSound(reSootheMinutes);
                 }
             }
 
-            // --- KALIBRACJA GŁOSU DZIECKA (5 s) ---
+            // --- KALIBRACJA WZORCA GŁOSU (5 s) ORAZ TŁA POKOJU (3 s) ---
             async function recordBabyProfile() {
                 if (state.isCalibrating) return;
                 const wasListening = state.isListening;
@@ -1299,7 +1831,7 @@
                 const calTimer = setInterval(() => {
                     const elapsed = performance.now() - startTime;
                     const left = Math.max(0, Math.ceil((durationMs - elapsed) / 1000));
-                    el.btnRecordProfileText.textContent = `Nagrywam głos dziecka... (${left} s)`;
+                    el.btnRecordProfileText.textContent = `Słucham głosu maluszka... (${left} s)`;
 
                     const { babyEnergy, normalizedVec } = analyzeAudioFrame();
                     if (babyEnergy > Math.max(0.015, state.roomNoiseFloor * 1.1)) {
@@ -1319,10 +1851,10 @@
                                 localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(Array.from(state.babyProfile)));
                             } catch (e) {}
                             el.profileStatusText.textContent = 'Aktywny: Zapisany profil Twojego dziecka ✓';
-                            el.profileStatusText.className = 'text-[11px] text-emerald-400/90 mt-0.5';
-                            showToast('Zapisano profil głosu Twojego dziecka!', 'success');
+                            el.profileStatusText.className = 'text-[11px] text-emerald-300/90 mt-0.5 truncate';
+                            showToast('Zapisano wzorzec głosu Twojego dziecka!', 'success');
                         } else {
-                            showToast('Było zbyt cicho — spróbuj nagrać ponownie, gdy dziecko kwili.', 'warn');
+                            showToast('Było zbyt cicho — spróbuj nagrać, gdy dziecko kwili lub płacze.', 'warn');
                         }
 
                         if (wasListening) {
@@ -1335,7 +1867,6 @@
                 }, 100);
             }
 
-            // --- KALIBRACJA TŁA POKOJU (3 s) ---
             async function calibrateRoomNoise() {
                 if (state.isCalibrating) return;
                 const wasListening = state.isListening;
@@ -1357,7 +1888,7 @@
                 const calTimer = setInterval(() => {
                     const elapsed = performance.now() - startTime;
                     const left = Math.max(0, Math.ceil((durationMs - elapsed) / 1000));
-                    el.btnCalibrateRoomText.textContent = `Mierzę ciszę w pokoju... (${left} s)`;
+                    el.btnCalibrateRoomText.textContent = `Mierzę ciszę... (${left} s)`;
 
                     const { babyEnergy } = analyzeAudioFrame();
                     energySum += babyEnergy;
@@ -1369,7 +1900,7 @@
                         el.btnCalibrateRoomText.textContent = 'Kalibruj tło pokoju (3 s)';
                         state.roomNoiseFloor = Math.max(0.008, energySum / Math.max(1, frames));
                         saveSettings();
-                        showToast('Skalibrowano i zapisano poziom tła pokoju.', 'success');
+                        showToast('Skalibrowano i zapisano poziom ciszy w pokoju.', 'success');
 
                         if (wasListening) {
                             startListening();
@@ -1381,7 +1912,7 @@
                 }, 100);
             }
 
-            // --- ZDARZENIA UI ---
+            // --- OBSŁUGA ZDARZEŃ INTERFEJSU ---
             el.btnTogglePlay.addEventListener('click', () => {
                 if (state.isPlaying) {
                     stopSound(false, false);
@@ -1407,9 +1938,13 @@
             el.volumeSlider.addEventListener('input', (e) => {
                 const val = Number(e.target.value);
                 state.volume = val / 100;
-                const tag = val <= 55 ? '(bezpieczna)' : '(uwaga: głośno)';
+                const isSafe = val <= 55;
+                const tag = isSafe ? '(bezpieczna)' : '(uwaga: głośno)';
                 el.volumeLabel.textContent = `${val}% ${tag}`;
-                el.volumeLabel.className = val <= 55 ? 'text-amber-400/90 font-mono' : 'text-rose-400 font-mono';
+                el.volumeLabel.className = isSafe
+                    ? 'text-amber-300 font-mono text-xs font-medium'
+                    : 'text-rose-400 font-mono text-xs font-semibold';
+                syncSliderFill(el.volumeSlider, isSafe ? 'amber' : 'warn');
                 saveSettings();
 
                 if (audioCtx && masterGain && state.isPlaying && !state.isFadingOut) {
@@ -1423,7 +1958,6 @@
                     applySettingsToUI();
                     saveSettings();
                     if (state.isPlaying) {
-                        // Jeśli trwało już wyciszanie, łagodnie przywróć głośność i rozpocznij nowy timer
                         if (state.isFadingOut && audioCtx && masterGain) {
                             state.isFadingOut = false;
                             const now = audioCtx.currentTime;
@@ -1446,7 +1980,7 @@
                         state.autoListen = false;
                     } else {
                         syncIosBackgroundSession(state.isPlaying || state.isListening);
-                        showToast('Auto-nasłuch włączony — uruchomi się po zakończeniu szumu.', 'info');
+                        showToast('Auto-nasłuch włączony — zacznie czuwać po wyciszeniu szumu.', 'info');
                     }
                 } else {
                     syncIosBackgroundSession(state.isPlaying || state.isListening);
@@ -1468,13 +2002,14 @@
                 state.isCustomProfile = false;
                 try { localStorage.removeItem(STORAGE_KEY_PROFILE); } catch (e) {}
                 el.profileStatusText.textContent = 'Aktywny: Domyślny profil noworodka';
-                el.profileStatusText.className = 'text-[11px] text-amber-400/80 mt-0.5';
+                el.profileStatusText.className = 'text-[11px] text-amber-300/85 mt-0.5 truncate';
                 showToast('Przywrócono domyślny profil głosu noworodka.', 'info');
             });
 
             el.sliderSensitivity.addEventListener('input', (e) => {
                 state.sensitivity = Number(e.target.value);
                 el.sensVal.textContent = SENS_LABELS[state.sensitivity] || state.sensitivity;
+                syncSliderFill(el.sliderSensitivity);
                 saveSettings();
             });
 
@@ -1482,12 +2017,14 @@
                 const v = Number(e.target.value);
                 state.requiredMatch = v / 100;
                 el.matchVal.textContent = `${v}%`;
+                syncSliderFill(el.sliderMatch);
                 saveSettings();
             });
 
             el.sliderDuration.addEventListener('input', (e) => {
                 state.requiredDuration = Number(e.target.value);
                 el.durVal.textContent = `${state.requiredDuration.toFixed(1)} s`;
+                syncSliderFill(el.sliderDuration);
                 saveSettings();
             });
 
@@ -1497,18 +2034,26 @@
                 renderWakeLog();
             });
 
+            // Tryb nocny OLED z zegarem i ochroną pikseli
             el.btnNightMode.addEventListener('click', () => {
                 el.nightOverlay.classList.remove('hidden');
                 el.nightOverlay.classList.add('flex');
+                updateNightOverlayClock();
+                if (nightClockTimer) clearInterval(nightClockTimer);
+                nightClockTimer = setInterval(updateNightOverlayClock, 15000);
                 requestWakeLock();
             });
 
             el.nightOverlay.addEventListener('click', () => {
                 el.nightOverlay.classList.add('hidden');
                 el.nightOverlay.classList.remove('flex');
+                if (nightClockTimer) {
+                    clearInterval(nightClockTimer);
+                    nightClockTimer = null;
+                }
             });
 
-            // Inicjalizacja
+            // Inicjalizacja przy starcie
             loadSavedData();
             updateStatusUI();
         })();
