@@ -3,19 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <!-- Meta-tagi dla pełnoekranowej aplikacji webowej na iOS i Android -->
+    <meta name="robots" content="noindex, nofollow">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Szumiś">
     <meta name="mobile-web-app-capable" content="yes">
     <title>Inteligentny Szumiś</title>
-
-    <!-- Tailwind CSS oraz czcionka Inter -->
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -35,7 +32,6 @@
             }
         }
     </script>
-
     <style>
         /* Ciemny, nieoślepiający interfejs OLED */
         body {
@@ -45,7 +41,7 @@
             overscroll-behavior-y: none;
         }
 
-        /* Niestandardowe suwaki przyjazne dla ekranów dotykowych */
+        /* Niestandardowe suwaki przyjazne dla dotyku */
         input[type="range"] {
             -webkit-appearance: none;
             appearance: none;
@@ -74,7 +70,7 @@
             cursor: pointer;
         }
 
-        /* Delikatna animacja pulsowania aktywnego statusu */
+        /* Delikatna animacja pulsowania podczas nasłuchu */
         @keyframes softPulse {
             0%, 100% { opacity: 0.4; transform: scale(0.98); }
             50% { opacity: 1; transform: scale(1.02); }
@@ -83,7 +79,7 @@
             animation: softPulse 2.8s ease-in-out infinite;
         }
 
-        /* Dyskretny pasek przewijania */
+        /* Ukrycie paska przewijania dla estetyki */
         ::-webkit-scrollbar {
             width: 4px;
         }
@@ -98,7 +94,7 @@
 </head>
 <body class="min-h-screen font-sans antialiased selection:bg-amber-900/50 selection:text-amber-200 pb-12">
 
-    <!-- Kontener powiadomień Toast (zastępuje systemowe alerty) -->
+    <!-- Powiadomienia Toast -->
     <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-40 w-[90%] max-w-md pointer-events-none flex flex-col gap-2"></div>
 
     <!-- Nakładka Trybu Nocnego (OLED Blackout) -->
@@ -142,7 +138,7 @@
 
         <!-- Karta 1: Odtwarzacz szumu i Timer -->
         <section class="bg-card border border-cardBorder rounded-2xl p-4 flex flex-col gap-4">
-            <!-- Główny przycisk Play/Stop + wyświetlacz pozostałego czasu -->
+            <!-- Główny przycisk Play/Stop + Timer -->
             <div class="flex items-center justify-between gap-3">
                 <button id="btnTogglePlay" type="button" class="flex-1 py-4 px-5 rounded-2xl bg-amber-700/90 hover:bg-amber-600/90 active:scale-[0.98] text-slate-100 font-semibold text-base transition flex items-center justify-center gap-2.5 shadow-lg shadow-amber-950/40">
                     <svg id="iconPlay" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
@@ -154,8 +150,8 @@
                     <span id="playBtnText">Włącz szum</span>
                 </button>
 
-                <div class="px-3.5 py-3 rounded-2xl bg-oled border border-cardBorder text-center min-w-[84px]">
-                    <div class="text-[10px] uppercase tracking-wider text-slate-500">Pozostało</div>
+                <div class="px-3.5 py-3 rounded-2xl bg-oled border border-cardBorder text-center min-w-[92px]">
+                    <div id="timerLabel" class="text-[10px] uppercase tracking-wider text-slate-500">Pozostało</div>
                     <div id="timerDisplay" class="text-sm font-mono font-semibold text-amber-400/90 mt-0.5">--:--</div>
                 </div>
             </div>
@@ -190,7 +186,7 @@
                 </div>
             </div>
 
-            <!-- Regulacja głośności -->
+            <!-- Głośność -->
             <div>
                 <div class="flex items-center justify-between text-xs mb-2">
                     <span class="text-slate-400 font-medium">Głośność</span>
@@ -206,9 +202,9 @@
                 </div>
             </div>
 
-            <!-- Wybór timera -->
+            <!-- Timer -->
             <div>
-                <div class="text-xs font-medium text-slate-400 mb-2">Czas odtwarzania (z łagodnym wyciszeniem 10 s)</div>
+                <div class="text-xs font-medium text-slate-400 mb-2">Czas odtwarzania (+ 5 min łagodnego wyciszania)</div>
                 <div class="grid grid-cols-5 gap-1.5" id="timerGrid">
                     <button type="button" data-min="15" class="timer-btn py-2 rounded-xl text-xs font-medium bg-oled border border-cardBorder text-slate-400 active:scale-95 transition">15m</button>
                     <button type="button" data-min="30" class="timer-btn py-2 rounded-xl text-xs font-medium bg-amber-950/40 border border-amber-700/70 text-amber-200 active:scale-95 transition">30m</button>
@@ -241,7 +237,7 @@
                 <span id="btnListenNowText">Przejdź od razu do nasłuchu</span>
             </button>
 
-            <!-- Wskaźniki analizy audio na żywo -->
+            <!-- Wskaźniki na żywo -->
             <div class="p-3 rounded-xl bg-oled border border-cardBorder flex flex-col gap-2.5">
                 <div class="flex items-center justify-between text-[11px]">
                     <span class="text-slate-400">Poziom w paśmie dziecka (300–1600 Hz)</span>
@@ -336,7 +332,7 @@
             </ul>
         </section>
 
-        <!-- Karta 5: Rozwijana instrukcja bezpieczeństwa i użytkowania -->
+        <!-- Karta 5: Instrukcja bezpieczeństwa -->
         <details class="bg-card border border-cardBorder rounded-2xl p-4 text-xs text-slate-400 group">
             <summary class="font-semibold text-slate-300 cursor-pointer list-none flex items-center justify-between">
                 <span>Ważne zasady bezpieczeństwa i użytkowania</span>
@@ -346,9 +342,9 @@
             </summary>
             <ul class="mt-3 space-y-2 list-disc pl-4 text-slate-400 leading-relaxed">
                 <li><strong>Odległość:</strong> Połóż telefon minimum <strong>1,5–2 metry</strong> od główki dziecka (poza łóżeczkiem, np. na komodzie).</li>
-                <li><strong>Tryb Nie przeszkadzać:</strong> Włącz tryb „Nie przeszkadzać” lub samolotowy, aby powiadomienia i połączenia nie wybudziły malucha ani nie przerwały sesji audio.</li>
+                <li><strong>Tryb Nie przeszkadzać:</strong> Włącz tryb skupienia lub „Nie przeszkadzać”, aby powiadomienia i połączenia nie wybudziły malucha ani nie przerwały sesji audio.</li>
                 <li><strong>Głośność:</strong> Ustaw cichy poziom (jak spokojny prysznic w tle, zazwyczaj 20–50% na suwaku).</li>
-                <li><strong>Jak działa czujnik:</strong> Nagraj wzorzec przez 5 sekund, gdy dziecko kwili lub płacze. Aplikacja odrzuca niskie dudnienia (samochody, kroki) oraz krótkie trzaski (drzwi, kaszel).</li>
+                <li><strong>Wyciszanie 5 min:</strong> Po upływie wybranego czasu (np. 15 lub 30 min) szum nie urywa się nagle, lecz bardzo powoli cichnie przez kolejne 5 minut.</li>
                 <li><strong>Praca w tle na iOS:</strong> Aplikacja podtrzymuje sesję audio po zablokowaniu ekranu, o ile inna aplikacja (np. YouTube, Instagram, Aparat) nie przejmie dźwięku. Dla 100% stabilności przez całą noc najlepiej użyć przycisku <strong>„Wygaś ekran”</strong> na górze.</li>
             </ul>
         </details>
@@ -357,19 +353,17 @@
 
     <script>
         /**
-         * INTELIGENTNY SZUMIŚ - 100% lokalna aplikacja Web Audio API (z obsługą pracy w tle iOS Safari)
-         * Funkcje:
-         * - Synteza 5 dźwięków kojących (różowy, brązowy, biały, brzuch mamy z biciem serca, deszcz)
-         * - 24-pasmowa analiza widmowa FFT (250–2500 Hz) z dopasowaniem kosinusowym i odrzucaniem dudnienia (<250 Hz)
-         * - Podtrzymywanie sesji audio w tle na iOS (AudioSession + cichy strumień WAV + MediaSession + Wake Lock)
+         * INTELIGENTNY SZUMIŚ - 100% lokalna aplikacja Web Audio API
+         * Wersja z 5-minutowym łagodnym wyciszaniem, pełną kompatybilnością iOS Safari i zapisem ustawień.
          */
         (() => {
-            // --- KONFIGURACJA I STAŁE ---
             const NUM_BANDS = 24;
             const BAND_MIN_HZ = 250;
             const BAND_MAX_HZ = 2500;
+            const FADE_OUT_SECONDS = 300; // 5 minut spokojnego, logarytmicznego wyciszania
             const STORAGE_KEY_PROFILE = 'szumis_baby_profile_v1';
             const STORAGE_KEY_LOG = 'szumis_wake_log_v1';
+            const STORAGE_KEY_SETTINGS = 'szumis_settings_v1';
 
             const SOUND_NAMES = {
                 pink: 'Szum różowy',
@@ -379,7 +373,12 @@
                 rain: 'Spokojny deszcz'
             };
 
-            // --- STAN APLIKACJI ---
+            const SENS_LABELS = {
+                1: 'Bardzo niska', 2: 'Niska', 3: 'Niska', 4: 'Średnia-',
+                5: 'Średnia', 6: 'Średnia', 7: 'Wysoka', 8: 'Wysoka',
+                9: 'Bardzo wysoka', 10: 'Maks.'
+            };
+
             const state = {
                 isPlaying: false,
                 isFadingOut: false,
@@ -392,7 +391,7 @@
                 remainingSeconds: 0,
                 timerInterval: null,
 
-                // Parametry detekcji głosu dziecka
+                // Parametry detekcji
                 roomNoiseFloor: 0.015,
                 sensitivity: 6,
                 requiredMatch: 0.72,
@@ -400,13 +399,12 @@
                 detectedDuration: 0,
                 lastFrameTime: 0,
 
-                // Wektor wzorca widmowego dziecka (24 pasma, znormalizowany L2)
+                // Profil widmowy dziecka (24 pasma, znormalizowany wektor L2)
                 babyProfile: null,
                 isCustomProfile: false,
                 wakeLog: []
             };
 
-            // --- REFERENCJE DO ELEMENTÓW DOM ---
             const el = {
                 statusDot: document.getElementById('statusDot'),
                 statusLabel: document.getElementById('statusLabel'),
@@ -417,6 +415,7 @@
                 iconPlay: document.getElementById('iconPlay'),
                 iconStop: document.getElementById('iconStop'),
                 playBtnText: document.getElementById('playBtnText'),
+                timerLabel: document.getElementById('timerLabel'),
                 timerDisplay: document.getElementById('timerDisplay'),
                 volumeSlider: document.getElementById('volumeSlider'),
                 volumeLabel: document.getElementById('volumeLabel'),
@@ -447,89 +446,71 @@
                 toastContainer: document.getElementById('toastContainer')
             };
 
-            // --- WĘZŁY WEB AUDIO API ---
             let audioCtx = null;
             let masterGain = null;
             let activeNodes = [];
             let heartbeatTimer = null;
-            let fadeTimeoutId = null;
 
-            // --- MIKROFON I ANALIZATOR FFT ---
             let micStream = null;
             let micSource = null;
             let analyser = null;
             let freqData = null;
             let listenTimerId = null;
 
-            // --- SCREEN WAKE LOCK ---
             let wakeLock = null;
 
             // --- UTRZYMANIE PRACY W TLE NA iOS SAFARI ---
-            // Generujemy 1-sekundowy cichy strumień 8-bit PCM WAV, który utrzymuje aktywną sesję audio po zablokowaniu ekranu
             const iosKeepAliveAudio = (() => {
-                try {
-                    const sampleRate = 8000;
-                    const buffer = new ArrayBuffer(44 + sampleRate);
-                    const view = new DataView(buffer);
-                    const write = (off, str) => {
-                        for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
-                    };
-                    write(0, 'RIFF');
-                    view.setUint32(4, 36 + sampleRate, true);
-                    write(8, 'WAVEfmt ');
-                    view.setUint32(16, 16, true);
-                    view.setUint16(20, 1, true);
-                    view.setUint16(22, 1, true);
-                    view.setUint32(24, sampleRate, true);
-                    view.setUint32(28, sampleRate, true);
-                    view.setUint16(32, 1, true);
-                    view.setUint16(34, 8, true);
-                    write(36, 'data');
-                    view.setUint32(40, sampleRate, true);
-                    for (let i = 0; i < sampleRate; i++) view.setUint8(44 + i, 128);
+                const sampleRate = 8000;
+                const buffer = new ArrayBuffer(44 + sampleRate);
+                const view = new DataView(buffer);
+                const write = (off, str) => {
+                    for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+                };
+                write(0, 'RIFF');
+                view.setUint32(4, 36 + sampleRate, true);
+                write(8, 'WAVEfmt ');
+                view.setUint32(16, 16, true);
+                view.setUint16(20, 1, true);
+                view.setUint16(22, 1, true);
+                view.setUint32(24, sampleRate, true);
+                view.setUint32(28, sampleRate, true);
+                view.setUint16(32, 1, true);
+                view.setUint16(34, 8, true);
+                write(36, 'data');
+                view.setUint32(40, sampleRate, true);
+                for (let i = 0; i < sampleRate; i++) view.setUint8(44 + i, 128);
 
-                    const audio = new Audio(URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' })));
-                    audio.loop = true;
-                    audio.playsInline = true;
-                    audio.volume = 0.01;
-                    return audio;
-                } catch (e) {
-                    return null;
-                }
+                const audio = new Audio(URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' })));
+                audio.loop = true;
+                audio.playsInline = true;
+                audio.volume = 0.01;
+                return audio;
             })();
 
-            /**
-             * Synchronizuje sesję audio iOS (omija fizyczny przełącznik wyciszenia i podtrzymuje działanie na blokadzie)
-             */
-            function syncIosBackgroundSession(active) {
+            function setIosPlayAndRecordSession() {
                 if ('audioSession' in navigator) {
-                    try {
-                        navigator.audioSession.type = (state.isListening || state.autoListen || state.isCalibrating)
-                            ? 'play-and-record'
-                            : 'playback';
-                    } catch (e) {}
+                    try { navigator.audioSession.type = 'play-and-record'; } catch (e) {}
                 }
+            }
 
-                if (iosKeepAliveAudio) {
-                    if (active) {
-                        if (iosKeepAliveAudio.paused) {
-                            iosKeepAliveAudio.play().catch(() => {});
-                        }
-                    } else {
-                        iosKeepAliveAudio.pause();
+            function syncIosBackgroundSession(active) {
+                setIosPlayAndRecordSession();
+
+                if (active) {
+                    if (iosKeepAliveAudio.paused) {
+                        iosKeepAliveAudio.play().catch(() => {});
                     }
-                }
-
-                if (active && audioCtx && audioCtx.state === 'suspended') {
-                    audioCtx.resume().catch(() => {});
+                    if (audioCtx && audioCtx.state === 'suspended') {
+                        audioCtx.resume().catch(() => {});
+                    }
+                } else {
+                    iosKeepAliveAudio.pause();
                 }
 
                 updateMediaSession();
             }
 
-            /**
-             * Aktualizuje kontrolki odtwarzania na ekranie blokady (MediaSession API)
-             */
             function updateMediaSession() {
                 if (!('mediaSession' in navigator)) return;
                 const isActive = state.isPlaying || state.isListening;
@@ -538,18 +519,20 @@
                     return;
                 }
 
-                const statusTitle = state.isPlaying
-                    ? `${SOUND_NAMES[state.selectedSound] || 'Szum'} — usypianie`
-                    : 'Czujnik snu aktywny (nasłuch)';
+                let statusTitle = 'Czujnik snu aktywny (nasłuch)';
+                if (state.isPlaying) {
+                    const name = SOUND_NAMES[state.selectedSound] || 'Szum';
+                    statusTitle = state.isFadingOut ? `${name} — wyciszanie` : `${name} — usypianie`;
+                }
+
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: statusTitle,
+                    artist: 'Inteligentny Szumiś',
+                    album: state.autoListen ? 'Auto-nasłuch włączony' : 'Tryb ręczny'
+                });
+                navigator.mediaSession.playbackState = 'playing';
 
                 try {
-                    navigator.mediaSession.metadata = new MediaMetadata({
-                        title: statusTitle,
-                        artist: 'Inteligentny Szumiś',
-                        album: state.autoListen ? 'Auto-nasłuch włączony' : 'Tryb ręczny'
-                    });
-                    navigator.mediaSession.playbackState = 'playing';
-
                     navigator.mediaSession.setActionHandler('pause', () => {
                         if (state.isPlaying) stopSound(false, false);
                         if (state.isListening) stopListening();
@@ -575,7 +558,7 @@
                 setTimeout(() => {
                     toast.style.opacity = '0';
                     setTimeout(() => toast.remove(), 300);
-                }, 3400);
+                }, 3200);
             }
 
             function updateStatusUI() {
@@ -585,8 +568,8 @@
                     el.nightStatusText.textContent = 'Kalibracja w toku...';
                 } else if (state.isPlaying) {
                     el.statusDot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-soft-pulse';
-                    el.statusLabel.textContent = state.isFadingOut ? 'Wyciszam szum...' : 'Odtwarzam szum';
-                    el.nightStatusText.textContent = state.isFadingOut ? 'Łagodne wyciszanie...' : 'Odtwarzam kojący szum';
+                    el.statusLabel.textContent = state.isFadingOut ? 'Łagodne wyciszanie (5 min)...' : 'Odtwarzam szum';
+                    el.nightStatusText.textContent = state.isFadingOut ? 'Spokojne wyciszanie szumu...' : 'Odtwarzam kojący szum';
                 } else if (state.isListening) {
                     el.statusDot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-soft-pulse';
                     el.statusLabel.textContent = 'Nasłuchuję dziecka...';
@@ -594,7 +577,7 @@
                 } else {
                     el.statusDot.className = 'w-2 h-2 rounded-full bg-slate-600';
                     el.statusLabel.textContent = 'Gotowy';
-                    el.nightStatusText.textContent = 'Tryb nocny aktywny';
+                    el.nightStatusText.textContent = 'Tryb nocny (czuwanie)';
                 }
 
                 if (state.isPlaying) {
@@ -616,6 +599,12 @@
                     : 'Przejdź od razu do nasłuchu';
 
                 updateMediaSession();
+            }
+
+            function resetTimerBoxUI() {
+                el.timerLabel.textContent = 'Pozostało';
+                el.timerLabel.className = 'text-[10px] uppercase tracking-wider text-slate-500';
+                el.timerDisplay.textContent = '--:--';
             }
 
             // --- SCREEN WAKE LOCK API ---
@@ -645,7 +634,7 @@
                 }
             });
 
-            // --- DOMYŚLNY PROFIL WIDMOWY PŁACZU NOWORODKA (520 Hz + 1050 Hz) ---
+            // --- ZAPIS I ODCZYT PROFILU ORAZ USTAWIEŃ ---
             function getDefaultBabyProfile() {
                 const raw = new Float32Array(NUM_BANDS);
                 for (let i = 0; i < NUM_BANDS; i++) {
@@ -672,8 +661,75 @@
                 return Math.max(0, Math.min(1, dot));
             }
 
-            // --- ODCZYT I ZAPIS DANYCH LOKALNYCH ---
+            function saveSettings() {
+                try {
+                    localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify({
+                        selectedSound: state.selectedSound,
+                        volume: state.volume,
+                        timerMinutes: state.timerMinutes,
+                        roomNoiseFloor: state.roomNoiseFloor,
+                        sensitivity: state.sensitivity,
+                        requiredMatch: state.requiredMatch,
+                        requiredDuration: state.requiredDuration
+                    }));
+                } catch (e) {}
+            }
+
+            function applySettingsToUI() {
+                document.querySelectorAll('.sound-btn').forEach(b => {
+                    const active = b.dataset.sound === state.selectedSound;
+                    b.classList.toggle('bg-amber-950/40', active);
+                    b.classList.toggle('border-amber-700/70', active);
+                    b.classList.toggle('text-amber-200', active);
+                    b.classList.toggle('bg-oled', !active);
+                    b.classList.toggle('border-cardBorder', !active);
+                    b.classList.toggle('text-slate-300', !active);
+                });
+
+                const volPct = Math.round(state.volume * 100);
+                el.volumeSlider.value = volPct;
+                const tag = volPct <= 55 ? '(bezpieczna)' : '(uwaga: głośno)';
+                el.volumeLabel.textContent = `${volPct}% ${tag}`;
+                el.volumeLabel.className = volPct <= 55 ? 'text-amber-400/90 font-mono' : 'text-rose-400 font-mono';
+
+                document.querySelectorAll('.timer-btn').forEach(b => {
+                    const active = Number(b.dataset.min) === state.timerMinutes;
+                    b.classList.toggle('bg-amber-950/40', active);
+                    b.classList.toggle('border-amber-700/70', active);
+                    b.classList.toggle('text-amber-200', active);
+                    b.classList.toggle('bg-oled', !active);
+                    b.classList.toggle('border-cardBorder', !active);
+                    b.classList.toggle('text-slate-400', !active);
+                });
+
+                el.sliderSensitivity.value = state.sensitivity;
+                el.sensVal.textContent = SENS_LABELS[state.sensitivity] || state.sensitivity;
+
+                const matchPct = Math.round(state.requiredMatch * 100);
+                el.sliderMatch.value = matchPct;
+                el.matchVal.textContent = `${matchPct}%`;
+
+                el.sliderDuration.value = state.requiredDuration;
+                el.durVal.textContent = `${state.requiredDuration.toFixed(1)} s`;
+            }
+
             function loadSavedData() {
+                try {
+                    const savedSettings = localStorage.getItem(STORAGE_KEY_SETTINGS);
+                    if (savedSettings) {
+                        const s = JSON.parse(savedSettings);
+                        if (s.selectedSound && SOUND_NAMES[s.selectedSound]) state.selectedSound = s.selectedSound;
+                        if (typeof s.volume === 'number') state.volume = Math.min(1, Math.max(0.05, s.volume));
+                        if (typeof s.timerMinutes === 'number') state.timerMinutes = s.timerMinutes;
+                        if (typeof s.roomNoiseFloor === 'number') state.roomNoiseFloor = s.roomNoiseFloor;
+                        if (typeof s.sensitivity === 'number') state.sensitivity = s.sensitivity;
+                        if (typeof s.requiredMatch === 'number') state.requiredMatch = s.requiredMatch;
+                        if (typeof s.requiredDuration === 'number') state.requiredDuration = s.requiredDuration;
+                    }
+                } catch (e) {}
+
+                applySettingsToUI();
+
                 try {
                     const savedProfile = localStorage.getItem(STORAGE_KEY_PROFILE);
                     if (savedProfile) {
@@ -723,13 +779,15 @@
                 `).join('');
             }
 
-            // --- SYNTEZA DŹWIĘKÓW (WEB AUDIO API) ---
+            // --- GENERATOR DŹWIĘKÓW (WEB AUDIO API) ---
             function ensureAudioContext() {
+                setIosPlayAndRecordSession();
+
                 if (!audioCtx) {
                     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
                     audioCtx = new AudioContextClass();
                     audioCtx.addEventListener('statechange', () => {
-                        if (audioCtx.state === 'suspended' && (state.isPlaying || state.isListening)) {
+                        if (audioCtx && audioCtx.state === 'suspended' && (state.isPlaying || state.isListening || state.isCalibrating)) {
                             audioCtx.resume().catch(() => {});
                         }
                     });
@@ -741,7 +799,7 @@
 
             function createNoiseBuffer(type) {
                 const sampleRate = audioCtx.sampleRate;
-                const length = sampleRate * 5; // 5-sekundowa płynna pętla
+                const length = sampleRate * 5;
                 const buffer = audioCtx.createBuffer(1, length, sampleRate);
                 const data = buffer.getChannelData(0);
 
@@ -750,7 +808,6 @@
                         data[i] = (Math.random() * 2 - 1) * 0.45;
                     }
                 } else if (type === 'pink') {
-                    // Algorytm Paula Kelleta dla naturalnego szumu różowego
                     let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
                     for (let i = 0; i < length; i++) {
                         const white = Math.random() * 2 - 1;
@@ -776,10 +833,6 @@
             }
 
             function cleanupAudioNodes() {
-                if (fadeTimeoutId) {
-                    clearTimeout(fadeTimeoutId);
-                    fadeTimeoutId = null;
-                }
                 if (heartbeatTimer) {
                     clearInterval(heartbeatTimer);
                     heartbeatTimer = null;
@@ -796,13 +849,7 @@
             }
 
             function startSound(customMinutes = null) {
-                try {
-                    ensureAudioContext();
-                } catch (err) {
-                    showToast('Twoja przeglądarka nie obsługuje Web Audio API.', 'error');
-                    return;
-                }
-
+                ensureAudioContext();
                 if (state.isListening) {
                     stopListeningLoopOnly();
                 }
@@ -812,7 +859,6 @@
                 const now = audioCtx.currentTime;
                 masterGain = audioCtx.createGain();
                 masterGain.gain.setValueAtTime(0.0001, now);
-                // Łagodne wejście dźwięku (3 sekundy)
                 masterGain.gain.linearRampToValueAtTime(state.volume, now + 3.0);
                 masterGain.connect(audioCtx.destination);
 
@@ -841,7 +887,6 @@
                     bpf.frequency.value = 1100;
                     bpf.Q.value = 0.55;
 
-                    // Delikatne falowanie deszczu za pomocą LFO 0.14 Hz
                     const rainGain = audioCtx.createGain();
                     rainGain.gain.value = 0.85;
                     const lfo = audioCtx.createOscillator();
@@ -872,7 +917,6 @@
                     src.start(now);
                     activeNodes.push(src, lpf);
 
-                    // Syntetyczne bicie serca (~70 BPM => 857 ms)
                     const triggerBeat = (delay, freqStart, gainPeak) => {
                         if (!audioCtx || !masterGain || !state.isPlaying) return;
                         const t = audioCtx.currentTime + delay;
@@ -915,41 +959,61 @@
                     clearInterval(state.timerInterval);
                     state.timerInterval = null;
                 }
-                el.timerDisplay.textContent = '--:--';
 
                 if (!state.isPlaying) {
+                    resetTimerBoxUI();
                     if (transitionToListen) startListening();
                     return;
                 }
 
                 if (smooth && audioCtx && masterGain) {
                     state.isFadingOut = true;
+                    el.timerLabel.textContent = 'Wyciszanie';
+                    el.timerLabel.className = 'text-[10px] uppercase tracking-wider text-amber-500/90';
                     updateStatusUI();
-                    const now = audioCtx.currentTime;
-                    const fadeSec = 10.0;
-                    masterGain.gain.cancelScheduledValues(now);
-                    masterGain.gain.setValueAtTime(masterGain.gain.value, now);
-                    masterGain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
 
-                    if (fadeTimeoutId) clearTimeout(fadeTimeoutId);
-                    fadeTimeoutId = setTimeout(() => {
-                        fadeTimeoutId = null;
-                        if (!state.isFadingOut) return;
-                        cleanupAudioNodes();
-                        state.isPlaying = false;
-                        state.isFadingOut = false;
-                        if (transitionToListen && state.autoListen) {
-                            startListening();
-                        } else {
-                            syncIosBackgroundSession(false);
-                            releaseWakeLock();
-                            updateStatusUI();
+                    const now = audioCtx.currentTime;
+                    const fadeSec = FADE_OUT_SECONDS;
+                    const startVol = Math.max(0.001, masterGain.gain.value);
+
+                    // Logarytmiczne ściszanie przez 5 minut + miękkie zejście do pełnego zera w ostatnich 5 s
+                    masterGain.gain.cancelScheduledValues(now);
+                    masterGain.gain.setValueAtTime(startVol, now);
+                    masterGain.gain.exponentialRampToValueAtTime(0.0004, now + fadeSec - 5);
+                    masterGain.gain.linearRampToValueAtTime(0.00001, now + fadeSec);
+
+                    const fadeEndTime = Date.now() + fadeSec * 1000;
+                    state.remainingSeconds = fadeSec;
+                    updateTimerDisplay();
+
+                    state.timerInterval = setInterval(() => {
+                        state.remainingSeconds = Math.max(0, Math.ceil((fadeEndTime - Date.now()) / 1000));
+                        updateTimerDisplay();
+
+                        if (state.remainingSeconds <= 0) {
+                            clearInterval(state.timerInterval);
+                            state.timerInterval = null;
+                            if (!state.isFadingOut) return;
+
+                            cleanupAudioNodes();
+                            state.isPlaying = false;
+                            state.isFadingOut = false;
+                            resetTimerBoxUI();
+
+                            if (transitionToListen && state.autoListen) {
+                                startListening();
+                            } else {
+                                syncIosBackgroundSession(false);
+                                releaseWakeLock();
+                                updateStatusUI();
+                            }
                         }
-                    }, fadeSec * 1000);
+                    }, 1000);
                 } else {
                     cleanupAudioNodes();
                     state.isPlaying = false;
                     state.isFadingOut = false;
+                    resetTimerBoxUI();
                     if (!state.isListening) {
                         syncIosBackgroundSession(false);
                         releaseWakeLock();
@@ -959,17 +1023,26 @@
             }
 
             function startTimer(minutes) {
-                if (state.timerInterval) clearInterval(state.timerInterval);
+                if (state.timerInterval) {
+                    clearInterval(state.timerInterval);
+                    state.timerInterval = null;
+                }
+
+                el.timerLabel.textContent = 'Pozostało';
+                el.timerLabel.className = 'text-[10px] uppercase tracking-wider text-slate-500';
+
                 if (!minutes || minutes <= 0) {
                     state.remainingSeconds = 0;
                     el.timerDisplay.textContent = '∞';
                     return;
                 }
+
+                const endTime = Date.now() + minutes * 60 * 1000;
                 state.remainingSeconds = minutes * 60;
                 updateTimerDisplay();
 
                 state.timerInterval = setInterval(() => {
-                    state.remainingSeconds--;
+                    state.remainingSeconds = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
                     updateTimerDisplay();
                     if (state.remainingSeconds <= 0) {
                         clearInterval(state.timerInterval);
@@ -985,7 +1058,7 @@
                 el.timerDisplay.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
             }
 
-            // --- MIKROFON I ANALIZA WIDMA FFT ---
+            // --- MIKROFON I ANALIZA WIDMA (FFT) ---
             async function ensureMicrophone() {
                 ensureAudioContext();
                 if (micStream && analyser) {
@@ -994,27 +1067,54 @@
                 }
 
                 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                    showToast('Mikrofon jest niedostępny — otwórz stronę przez HTTPS lub sprawdź uprawnienia podglądu.', 'error');
+                    showToast('Mikrofon wymaga otwarcia strony przez HTTPS.', 'error');
                     return false;
                 }
 
+                const wasKeepAlivePlaying = !iosKeepAliveAudio.paused;
+                if (wasKeepAlivePlaying) iosKeepAliveAudio.pause();
+
                 try {
-                    micStream = await navigator.mediaDevices.getUserMedia({
-                        audio: {
-                            echoCancellation: false,
-                            noiseSuppression: false,
-                            autoGainControl: false
-                        }
-                    });
-                    micSource = audioCtx.createMediaStreamSource(micStream);
+                    try {
+                        micStream = await navigator.mediaDevices.getUserMedia({
+                            audio: {
+                                echoCancellation: false,
+                                noiseSuppression: false,
+                                autoGainControl: false
+                            }
+                        });
+                    } catch (constraintErr) {
+                        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    }
+
+                    let needRestartSound = false;
+                    try {
+                        micSource = audioCtx.createMediaStreamSource(micStream);
+                    } catch (ctxErr) {
+                        needRestartSound = state.isPlaying;
+                        cleanupAudioNodes();
+                        try { await audioCtx.close(); } catch (e) {}
+                        audioCtx = null;
+                        ensureAudioContext();
+                        micSource = audioCtx.createMediaStreamSource(micStream);
+                    }
+
                     analyser = audioCtx.createAnalyser();
                     analyser.fftSize = 2048;
                     analyser.smoothingTimeConstant = 0.65;
                     micSource.connect(analyser);
                     freqData = new Uint8Array(analyser.frequencyBinCount);
+
+                    if (needRestartSound) {
+                        startSound(state.isFadingOut ? state.timerMinutes : (state.remainingSeconds > 0 ? Math.ceil(state.remainingSeconds / 60) : 0));
+                    } else if (wasKeepAlivePlaying) {
+                        iosKeepAliveAudio.play().catch(() => {});
+                    }
+
                     return true;
                 } catch (err) {
-                    showToast('Brak dostępu do mikrofonu (zablokowany przez przeglądarkę lub okno podglądu).', 'error');
+                    if (wasKeepAlivePlaying) iosKeepAliveAudio.play().catch(() => {});
+                    showToast(`Błąd mikrofonu (${err.name}): ${err.message}`, 'error');
                     return false;
                 }
             }
@@ -1024,20 +1124,20 @@
                 const sampleRate = audioCtx.sampleRate;
                 const binSize = sampleRate / analyser.fftSize;
 
-                // 1. Energia niskich częstotliwości (< 250 Hz — auta, kroki, dudnienie)
+                // 1. Energia niskich częstotliwości (< 250 Hz - dudnienie, auta, kroki)
                 const lowEndBin = Math.floor(250 / binSize);
                 let lowSum = 0;
                 for (let i = 1; i < lowEndBin; i++) lowSum += freqData[i] / 255;
                 const lowEnergy = lowSum / Math.max(1, lowEndBin - 1);
 
-                // 2. Energia pasma głosu dziecka (300–1600 Hz)
+                // 2. Energia pasma głosu dziecka (300 - 1600 Hz)
                 const babyStartBin = Math.floor(300 / binSize);
                 const babyEndBin = Math.floor(1600 / binSize);
                 let babySum = 0;
                 for (let i = babyStartBin; i <= babyEndBin; i++) babySum += freqData[i] / 255;
                 const babyEnergy = babySum / Math.max(1, babyEndBin - babyStartBin + 1);
 
-                // 3. Wektor 24 pasm logarytmicznych (250–2500 Hz)
+                // 3. Wektor 24 pasm (logarytmicznie 250 Hz - 2500 Hz)
                 const rawVec = new Float32Array(NUM_BANDS);
                 for (let b = 0; b < NUM_BANDS; b++) {
                     const f1 = BAND_MIN_HZ * Math.pow(BAND_MAX_HZ / BAND_MIN_HZ, b / NUM_BANDS);
@@ -1065,7 +1165,7 @@
                         clearInterval(state.timerInterval);
                         state.timerInterval = null;
                     }
-                    el.timerDisplay.textContent = '--:--';
+                    resetTimerBoxUI();
                 }
 
                 const ok = await ensureMicrophone();
@@ -1113,7 +1213,6 @@
                 el.meterDurationBar.style.width = '0%';
                 el.meterDurationText.textContent = '0.0 s';
                 el.filterReasonText.textContent = 'Nasłuch nieaktywny';
-                el.filterReasonText.className = 'text-[11px] text-slate-500 text-center pt-1 min-h-[18px]';
             }
 
             function listenLoop() {
@@ -1124,7 +1223,6 @@
                 }
 
                 const now = performance.now();
-                // Limit 1.2 s zapewnia poprawne zliczanie czasu nawet przy spowolnieniu timerów w tle na iOS (1 Hz)
                 const dt = Math.min(1.2, (now - state.lastFrameTime) / 1000);
                 state.lastFrameTime = now;
 
@@ -1160,7 +1258,6 @@
                     }
                 }
 
-                // Aktualizacja pasków postępu wyłącznie przy widocznym ekranie
                 if (document.visibilityState === 'visible') {
                     el.meterLevelBar.style.width = `${levelPct}%`;
                     el.meterLevelText.textContent = `${levelPct}%`;
@@ -1172,7 +1269,6 @@
                     el.meterDurationText.textContent = `${state.detectedDuration.toFixed(1)} s`;
                 }
 
-                // Wyzwolenie szumu po potwierdzeniu wybudzenia
                 if (state.detectedDuration >= state.requiredDuration) {
                     addWakeLog(matchPct);
                     showToast(`Wykryto wybudzenie (${matchPct}%) — włączam szum`, 'warn');
@@ -1272,7 +1368,8 @@
                         state.isCalibrating = false;
                         el.btnCalibrateRoomText.textContent = 'Kalibruj tło pokoju (3 s)';
                         state.roomNoiseFloor = Math.max(0.008, energySum / Math.max(1, frames));
-                        showToast('Skalibrowano poziom tła pokoju.', 'success');
+                        saveSettings();
+                        showToast('Skalibrowano i zapisano poziom tła pokoju.', 'success');
 
                         if (wasListening) {
                             startListening();
@@ -1284,7 +1381,7 @@
                 }, 100);
             }
 
-            // --- OBSŁUGA ZDARZEŃ INTERFEJSU ---
+            // --- ZDARZENIA UI ---
             el.btnTogglePlay.addEventListener('click', () => {
                 if (state.isPlaying) {
                     stopSound(false, false);
@@ -1295,16 +1392,14 @@
 
             document.querySelectorAll('.sound-btn').forEach(btn => {
                 btn.addEventListener('click', () => {
-                    document.querySelectorAll('.sound-btn').forEach(b => {
-                        b.classList.remove('bg-amber-950/40', 'border-amber-700/70', 'text-amber-200');
-                        b.classList.add('bg-oled', 'border-cardBorder', 'text-slate-300');
-                    });
-                    btn.classList.remove('bg-oled', 'border-cardBorder', 'text-slate-300');
-                    btn.classList.add('bg-amber-950/40', 'border-amber-700/70', 'text-amber-200');
-
                     state.selectedSound = btn.dataset.sound;
+                    applySettingsToUI();
+                    saveSettings();
                     if (state.isPlaying) {
-                        startSound(state.remainingSeconds > 0 ? Math.ceil(state.remainingSeconds / 60) : 0);
+                        const minsLeft = state.isFadingOut
+                            ? state.timerMinutes
+                            : (state.remainingSeconds > 0 ? Math.ceil(state.remainingSeconds / 60) : 0);
+                        startSound(minsLeft);
                     }
                 });
             });
@@ -1315,6 +1410,7 @@
                 const tag = val <= 55 ? '(bezpieczna)' : '(uwaga: głośno)';
                 el.volumeLabel.textContent = `${val}% ${tag}`;
                 el.volumeLabel.className = val <= 55 ? 'text-amber-400/90 font-mono' : 'text-rose-400 font-mono';
+                saveSettings();
 
                 if (audioCtx && masterGain && state.isPlaying && !state.isFadingOut) {
                     masterGain.gain.setTargetAtTime(state.volume, audioCtx.currentTime, 0.08);
@@ -1323,15 +1419,19 @@
 
             document.querySelectorAll('.timer-btn').forEach(btn => {
                 btn.addEventListener('click', () => {
-                    document.querySelectorAll('.timer-btn').forEach(b => {
-                        b.classList.remove('bg-amber-950/40', 'border-amber-700/70', 'text-amber-200');
-                        b.classList.add('bg-oled', 'border-cardBorder', 'text-slate-400');
-                    });
-                    btn.classList.remove('bg-oled', 'border-cardBorder', 'text-slate-400');
-                    btn.classList.add('bg-amber-950/40', 'border-amber-700/70', 'text-amber-200');
-
                     state.timerMinutes = Number(btn.dataset.min);
+                    applySettingsToUI();
+                    saveSettings();
                     if (state.isPlaying) {
+                        // Jeśli trwało już wyciszanie, łagodnie przywróć głośność i rozpocznij nowy timer
+                        if (state.isFadingOut && audioCtx && masterGain) {
+                            state.isFadingOut = false;
+                            const now = audioCtx.currentTime;
+                            masterGain.gain.cancelScheduledValues(now);
+                            masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
+                            masterGain.gain.linearRampToValueAtTime(state.volume, now + 2.0);
+                            updateStatusUI();
+                        }
                         startTimer(state.timerMinutes);
                     }
                 });
@@ -1374,23 +1474,21 @@
 
             el.sliderSensitivity.addEventListener('input', (e) => {
                 state.sensitivity = Number(e.target.value);
-                const labels = {
-                    1: 'Bardzo niska', 2: 'Niska', 3: 'Niska',
-                    4: 'Średnia-', 5: 'Średnia', 6: 'Średnia',
-                    7: 'Wysoka', 8: 'Wysoka', 9: 'Bardzo wysoka', 10: 'Maks.'
-                };
-                el.sensVal.textContent = labels[state.sensitivity] || state.sensitivity;
+                el.sensVal.textContent = SENS_LABELS[state.sensitivity] || state.sensitivity;
+                saveSettings();
             });
 
             el.sliderMatch.addEventListener('input', (e) => {
                 const v = Number(e.target.value);
                 state.requiredMatch = v / 100;
                 el.matchVal.textContent = `${v}%`;
+                saveSettings();
             });
 
             el.sliderDuration.addEventListener('input', (e) => {
                 state.requiredDuration = Number(e.target.value);
                 el.durVal.textContent = `${state.requiredDuration.toFixed(1)} s`;
+                saveSettings();
             });
 
             el.btnClearLog.addEventListener('click', () => {
@@ -1410,7 +1508,7 @@
                 el.nightOverlay.classList.remove('flex');
             });
 
-            // Start aplikacji
+            // Inicjalizacja
             loadSavedData();
             updateStatusUI();
         })();
