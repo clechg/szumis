@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- Meta-tagi dla pełnoekranowej aplikacji webowej na iOS i Android -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Szumiś">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Inteligentny Szumiś</title>
+
+    <!-- Tailwind CSS oraz czcionka Inter -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        oled: '#07090d',
+                        card: '#0f131a',
+                        cardBorder: '#1c2331',
+                        amberSoft: '#d97706',
+                        amberGlow: '#f59e0b',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Ciemny, nieoślepiający interfejs OLED */
+        body {
+            background-color: #07090d;
+            color: #cbd5e1;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+
+        /* Niestandardowe suwaki przyjazne dla ekranów dotykowych */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: #1e293b;
+            height: 8px;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #d97706;
+            border: 2px solid #07090d;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(217, 119, 6, 0.35);
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #d97706;
+            border: 2px solid #07090d;
+            cursor: pointer;
+        }
+
+        /* Delikatna animacja pulsowania aktywnego statusu */
+        @keyframes softPulse {
+            0%, 100% { opacity: 0.4; transform: scale(0.98); }
+            50% { opacity: 1; transform: scale(1.02); }
+        }
+        .animate-soft-pulse {
+            animation: softPulse 2.8s ease-in-out infinite;
+        }
+
+        /* Dyskretny pasek przewijania */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #07090d;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1e293b;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="min-h-screen font-sans antialiased selection:bg-amber-900/50 selection:text-amber-200 pb-12">
+
+    <!-- Kontener powiadomień Toast (zastępuje systemowe alerty) -->
+    <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-40 w-[90%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- Nakładka Trybu Nocnego (OLED Blackout) -->
+    <div id="nightOverlay" class="fixed inset-0 bg-black z-50 hidden flex-col items-center justify-center p-8 text-center select-none cursor-pointer">
+        <div class="opacity-25 flex flex-col items-center gap-4">
+            <svg class="w-10 h-10 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+            </svg>
+            <p id="nightStatusText" class="text-sm font-medium text-amber-500 tracking-wide">Tryb nocny aktywny</p>
+            <p class="text-xs text-slate-600 mt-2">Dotknij ekranu, aby przywrócić widok</p>
+        </div>
+    </div>
+
+    <!-- Główny kontener aplikacji -->
+    <div class="max-w-md mx-auto px-4 pt-5 flex flex-col gap-4">
+
+        <!-- Nagłówek -->
+        <header class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-amber-950/60 border border-amber-800/40 flex items-center justify-center text-amber-500">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base font-semibold text-slate-200 leading-tight">Inteligentny Szumiś</h1>
+                    <div class="flex items-center gap-1.5 mt-0.5">
+                        <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-600"></span>
+                        <span id="statusLabel" class="text-xs text-slate-400">Gotowy</span>
+                    </div>
+                </div>
+            </div>
+
+            <button id="btnNightMode" type="button" class="px-3 py-2 rounded-xl bg-card border border-cardBorder text-xs font-medium text-amber-400/90 hover:bg-slate-800/60 active:scale-95 transition flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                </svg>
+                Wygaś ekran
+            </button>
+        </header>
+
+        <!-- Karta 1: Odtwarzacz szumu i Timer -->
+        <section class="bg-card border border-cardBorder rounded-2xl p-4 flex flex-col gap-4">
+            <!-- Główny przycisk Play/Stop + wyświetlacz pozostałego czasu -->
+            <div class="flex items-center justify-between gap-3">
+                <button id="btnTogglePlay" type="button" class="flex-1 py-4 px-5 rounded-2xl bg-amber-700/90 hover:bg-amber-600/90 active:scale-[0.98] text-slate-100 font-semibold text-base transition flex items-center justify-center gap-2.5 shadow-lg shadow-amber-950/40">
+                    <svg id="iconPlay" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z"/>
+                    </svg>
+                    <svg id="iconStop" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24">
+                        <rect x="6" y="6" width="12" height="12" rx="2"/>
+                    </svg>
+                    <span id="playBtnText">Włącz szum</span>
+                </button>
+
+                <div class="px-3.5 py-3 rounded-2xl bg-oled border border-cardBorder text-center min-w-[84px]">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-500">Pozostało</div>
+                    <div id="timerDisplay" class="text-sm font-mono font-semibold text-amber-400/90 mt-0.5">--:--</div>
+                </div>
+            </div>
+
+            <!-- Wybór dźwięku -->
+            <div>
+                <div class="text-xs font-medium text-slate-400 mb-2">Rodzaj dźwięku</div>
+                <div class="grid grid-cols-2 gap-2" id="soundGrid">
+                    <button type="button" data-sound="pink" class="sound-btn p-2.5 rounded-xl border text-left transition active:scale-95 bg-amber-950/40 border-amber-700/70 text-amber-200">
+                        <div class="text-xs font-semibold">Szum różowy</div>
+                        <div class="text-[11px] text-slate-400">Łagodny, kojący</div>
+                    </button>
+                    <button type="button" data-sound="brown" class="sound-btn p-2.5 rounded-xl border text-left transition active:scale-95 bg-oled border-cardBorder text-slate-300">
+                        <div class="text-xs font-semibold">Szum brązowy</div>
+                        <div class="text-[11px] text-slate-500">Głęboki, ciepły</div>
+                    </button>
+                    <button type="button" data-sound="white" class="sound-btn p-2.5 rounded-xl border text-left transition active:scale-95 bg-oled border-cardBorder text-slate-300">
+                        <div class="text-xs font-semibold">Szum biały</div>
+                        <div class="text-[11px] text-slate-500">Jak suszarka</div>
+                    </button>
+                    <button type="button" data-sound="womb" class="sound-btn p-2.5 rounded-xl border text-left transition active:scale-95 bg-oled border-cardBorder text-slate-300">
+                        <div class="text-xs font-semibold">Brzuch mamy</div>
+                        <div class="text-[11px] text-slate-500">Szum + bicie serca</div>
+                    </button>
+                    <button type="button" data-sound="rain" class="sound-btn col-span-2 p-2.5 rounded-xl border text-left transition active:scale-95 bg-oled border-cardBorder text-slate-300 flex items-center justify-between">
+                        <div>
+                            <div class="text-xs font-semibold">Spokojny deszcz</div>
+                            <div class="text-[11px] text-slate-500">Delikatnie falujący szum deszczu</div>
+                        </div>
+                        <span class="text-xs text-slate-500">🌧️</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Regulacja głośności -->
+            <div>
+                <div class="flex items-center justify-between text-xs mb-2">
+                    <span class="text-slate-400 font-medium">Głośność</span>
+                    <span id="volumeLabel" class="text-amber-400/90 font-mono">35% (bezpieczna)</span>
+                </div>
+                <div class="relative">
+                    <input id="volumeSlider" type="range" min="5" max="100" value="35" class="w-full">
+                    <div class="flex justify-between text-[10px] text-slate-500 mt-1">
+                        <span>Cicho</span>
+                        <span class="text-emerald-500/80">Zalecany zakres (20–50%)</span>
+                        <span>Głośno</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Wybór timera -->
+            <div>
+                <div class="text-xs font-medium text-slate-400 mb-2">Czas odtwarzania (z łagodnym wyciszeniem 10 s)</div>
+                <div class="grid grid-cols-5 gap-1.5" id="timerGrid">
+                    <button type="button" data-min="15" class="timer-btn py-2 rounded-xl text-xs font-medium bg-oled border border-cardBorder text-slate-400 active:scale-95 transition">15m</button>
+                    <button type="button" data-min="30" class="timer-btn py-2 rounded-xl text-xs font-medium bg-amber-950/40 border border-amber-700/70 text-amber-200 active:scale-95 transition">30m</button>
+                    <button type="button" data-min="45" class="timer-btn py-2 rounded-xl text-xs font-medium bg-oled border border-cardBorder text-slate-400 active:scale-95 transition">45m</button>
+                    <button type="button" data-min="60" class="timer-btn py-2 rounded-xl text-xs font-medium bg-oled border border-cardBorder text-slate-400 active:scale-95 transition">60m</button>
+                    <button type="button" data-min="0" class="timer-btn py-2 rounded-xl text-xs font-medium bg-oled border border-cardBorder text-slate-400 active:scale-95 transition">∞</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Karta 2: Inteligentny Czujnik Wybudzenia -->
+        <section class="bg-card border border-cardBorder rounded-2xl p-4 flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-sm font-semibold text-slate-200">Czujnik snu (auto-nasłuch)</h2>
+                    <p class="text-[11px] text-slate-400">Włącza szum, gdy rozpozna głos dziecka</p>
+                </div>
+                <!-- Przełącznik Auto-nasłuchu -->
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="toggleAutoListen" class="sr-only peer">
+                    <div class="w-12 h-7 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-slate-400 peer-checked:after:bg-amber-200 after:rounded-full after:h-[22px] after:w-[22px] after:transition-all peer-checked:bg-amber-700/80 border border-cardBorder"></div>
+                </label>
+            </div>
+
+            <!-- Przycisk natychmiastowego nasłuchu -->
+            <button id="btnListenNow" type="button" class="w-full py-3 px-4 rounded-xl bg-oled border border-cardBorder hover:border-sky-800/70 text-xs font-medium text-sky-300/90 active:scale-[0.99] transition flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                </svg>
+                <span id="btnListenNowText">Przejdź od razu do nasłuchu</span>
+            </button>
+
+            <!-- Wskaźniki analizy audio na żywo -->
+            <div class="p-3 rounded-xl bg-oled border border-cardBorder flex flex-col gap-2.5">
+                <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-slate-400">Poziom w paśmie dziecka (300–1600 Hz)</span>
+                    <span id="meterLevelText" class="font-mono text-slate-400">0%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden">
+                    <div id="meterLevelBar" class="h-full bg-sky-500/80 rounded-full transition-all duration-75" style="width: 0%"></div>
+                </div>
+
+                <div class="flex items-center justify-between text-[11px] mt-1">
+                    <span class="text-slate-400">Dopasowanie do profilu głosu</span>
+                    <span id="meterMatchText" class="font-mono text-amber-400/90">0%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden">
+                    <div id="meterMatchBar" class="h-full bg-amber-500/80 rounded-full transition-all duration-75" style="width: 0%"></div>
+                </div>
+
+                <div class="flex items-center justify-between text-[11px] mt-1">
+                    <span class="text-slate-400">Potwierdzenie czasu trwania</span>
+                    <span id="meterDurationText" class="font-mono text-emerald-400/90">0.0 s</span>
+                </div>
+                <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden">
+                    <div id="meterDurationBar" class="h-full bg-emerald-500/80 rounded-full transition-all duration-75" style="width: 0%"></div>
+                </div>
+
+                <div id="filterReasonText" class="text-[11px] text-slate-500 text-center pt-1 min-h-[18px]">
+                    Nasłuch nieaktywny
+                </div>
+            </div>
+        </section>
+
+        <!-- Karta 3: Profil głosu Twojego dziecka i Kalibracja -->
+        <section class="bg-card border border-cardBorder rounded-2xl p-4 flex flex-col gap-3.5">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-sm font-semibold text-slate-200">Profil głosu Twojego dziecka</h2>
+                    <p id="profileStatusText" class="text-[11px] text-amber-400/80 mt-0.5">Aktywny: Domyślny profil noworodka</p>
+                </div>
+                <button id="btnResetProfile" type="button" class="text-[11px] text-slate-400 hover:text-slate-200 underline underline-offset-2 px-2 py-1">
+                    Resetuj
+                </button>
+            </div>
+
+            <!-- Przyciski kalibracji -->
+            <div class="grid grid-cols-1 gap-2">
+                <button id="btnRecordProfile" type="button" class="w-full py-3 px-4 rounded-xl bg-amber-950/50 border border-amber-700/60 hover:bg-amber-900/50 text-amber-200 text-xs font-semibold active:scale-[0.99] transition flex items-center justify-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                    <span id="btnRecordProfileText">Nagraj wzorzec głosu dziecka (5 s)</span>
+                </button>
+
+                <button id="btnCalibrateRoom" type="button" class="w-full py-2.5 px-4 rounded-xl bg-oled border border-cardBorder hover:bg-slate-800/50 text-slate-300 text-xs font-medium active:scale-[0.99] transition flex items-center justify-center gap-2">
+                    <span id="btnCalibrateRoomText">Kalibruj tło pokoju (3 s)</span>
+                </button>
+            </div>
+
+            <!-- Suwaki dostrajania filtrów -->
+            <div class="pt-2 border-t border-cardBorder flex flex-col gap-3">
+                <div>
+                    <div class="flex justify-between text-xs mb-1.5">
+                        <span class="text-slate-400">Czułość głośności</span>
+                        <span id="sensVal" class="font-mono text-slate-300">Średnia</span>
+                    </div>
+                    <input id="sliderSensitivity" type="range" min="1" max="10" value="6" class="w-full">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1.5">
+                        <span class="text-slate-400">Wymagane dopasowanie głosu</span>
+                        <span id="matchVal" class="font-mono text-slate-300">72%</span>
+                    </div>
+                    <input id="sliderMatch" type="range" min="50" max="92" value="72" class="w-full">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1.5">
+                        <span class="text-slate-400">Czas trwania przed reakcją</span>
+                        <span id="durVal" class="font-mono text-slate-300">2.0 s</span>
+                    </div>
+                    <input id="sliderDuration" type="range" min="1.5" max="4.0" step="0.5" value="2.0" class="w-full">
+                </div>
+            </div>
+        </section>
+
+        <!-- Karta 4: Log ostatnich wybudzeń -->
+        <section class="bg-card border border-cardBorder rounded-2xl p-4">
+            <div class="flex items-center justify-between mb-2">
+                <h2 class="text-xs font-semibold text-slate-300 uppercase tracking-wider">Ostatnie wybudzenia</h2>
+                <button id="btnClearLog" type="button" class="text-[11px] text-slate-500 hover:text-slate-300">Wyczyść</button>
+            </div>
+            <ul id="wakeLogList" class="text-xs text-slate-400 flex flex-col gap-1.5 max-h-32 overflow-y-auto">
+                <li class="text-slate-500 italic">Brak zarejestrowanych wybudzeń</li>
+            </ul>
+        </section>
+
+        <!-- Karta 5: Rozwijana instrukcja bezpieczeństwa i użytkowania -->
+        <details class="bg-card border border-cardBorder rounded-2xl p-4 text-xs text-slate-400 group">
+            <summary class="font-semibold text-slate-300 cursor-pointer list-none flex items-center justify-between">
+                <span>Ważne zasady bezpieczeństwa i użytkowania</span>
+                <svg class="w-4 h-4 text-slate-500 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                </svg>
+            </summary>
+            <ul class="mt-3 space-y-2 list-disc pl-4 text-slate-400 leading-relaxed">
+                <li><strong>Odległość:</strong> Połóż telefon minimum <strong>1,5–2 metry</strong> od główki dziecka (poza łóżeczkiem, np. na komodzie).</li>
+                <li><strong>Tryb Nie przeszkadzać:</strong> Włącz tryb „Nie przeszkadzać” lub samolotowy, aby powiadomienia i połączenia nie wybudziły malucha ani nie przerwały sesji audio.</li>
+                <li><strong>Głośność:</strong> Ustaw cichy poziom (jak spokojny prysznic w tle, zazwyczaj 20–50% na suwaku).</li>
+                <li><strong>Jak działa czujnik:</strong> Nagraj wzorzec przez 5 sekund, gdy dziecko kwili lub płacze. Aplikacja odrzuca niskie dudnienia (samochody, kroki) oraz krótkie trzaski (drzwi, kaszel).</li>
+                <li><strong>Praca w tle na iOS:</strong> Aplikacja podtrzymuje sesję audio po zablokowaniu ekranu, o ile inna aplikacja (np. YouTube, Instagram, Aparat) nie przejmie dźwięku. Dla 100% stabilności przez całą noc najlepiej użyć przycisku <strong>„Wygaś ekran”</strong> na górze.</li>
+            </ul>
+        </details>
+
+    </div>
+
+    <script>
+        /**
+         * INTELIGENTNY SZUMIŚ - 100% lokalna aplikacja Web Audio API (z obsługą pracy w tle iOS Safari)
+         * Funkcje:
+         * - Synteza 5 dźwięków kojących (różowy, brązowy, biały, brzuch mamy z biciem serca, deszcz)
+         * - 24-pasmowa analiza widmowa FFT (250–2500 Hz) z dopasowaniem kosinusowym i odrzucaniem dudnienia (<250 Hz)
+         * - Podtrzymywanie sesji audio w tle na iOS (AudioSession + cichy strumień WAV + MediaSession + Wake Lock)
+         */
+        (() => {
+            // --- KONFIGURACJA I STAŁE ---
+            const NUM_BANDS = 24;
+            const BAND_MIN_HZ = 250;
+            const BAND_MAX_HZ = 2500;
+            const STORAGE_KEY_PROFILE = 'szumis_baby_profile_v1';
+            const STORAGE_KEY_LOG = 'szumis_wake_log_v1';
+
+            const SOUND_NAMES = {
+                pink: 'Szum różowy',
+                brown: 'Szum brązowy',
+                white: 'Szum biały',
+                womb: 'Brzuch mamy',
+                rain: 'Spokojny deszcz'
+            };
+
+            // --- STAN APLIKACJI ---
+            const state = {
+                isPlaying: false,
+                isFadingOut: false,
+                isListening: false,
+                isCalibrating: false,
+                autoListen: false,
+                selectedSound: 'pink',
+                volume: 0.35,
+                timerMinutes: 30,
+                remainingSeconds: 0,
+                timerInterval: null,
+
+                // Parametry detekcji głosu dziecka
+                roomNoiseFloor: 0.015,
+                sensitivity: 6,
+                requiredMatch: 0.72,
+                requiredDuration: 2.0,
+                detectedDuration: 0,
+                lastFrameTime: 0,
+
+                // Wektor wzorca widmowego dziecka (24 pasma, znormalizowany L2)
+                babyProfile: null,
+                isCustomProfile: false,
+                wakeLog: []
+            };
+
+            // --- REFERENCJE DO ELEMENTÓW DOM ---
+            const el = {
+                statusDot: document.getElementById('statusDot'),
+                statusLabel: document.getElementById('statusLabel'),
+                btnNightMode: document.getElementById('btnNightMode'),
+                nightOverlay: document.getElementById('nightOverlay'),
+                nightStatusText: document.getElementById('nightStatusText'),
+                btnTogglePlay: document.getElementById('btnTogglePlay'),
+                iconPlay: document.getElementById('iconPlay'),
+                iconStop: document.getElementById('iconStop'),
+                playBtnText: document.getElementById('playBtnText'),
+                timerDisplay: document.getElementById('timerDisplay'),
+                volumeSlider: document.getElementById('volumeSlider'),
+                volumeLabel: document.getElementById('volumeLabel'),
+                toggleAutoListen: document.getElementById('toggleAutoListen'),
+                btnListenNow: document.getElementById('btnListenNow'),
+                btnListenNowText: document.getElementById('btnListenNowText'),
+                meterLevelBar: document.getElementById('meterLevelBar'),
+                meterLevelText: document.getElementById('meterLevelText'),
+                meterMatchBar: document.getElementById('meterMatchBar'),
+                meterMatchText: document.getElementById('meterMatchText'),
+                meterDurationBar: document.getElementById('meterDurationBar'),
+                meterDurationText: document.getElementById('meterDurationText'),
+                filterReasonText: document.getElementById('filterReasonText'),
+                profileStatusText: document.getElementById('profileStatusText'),
+                btnRecordProfile: document.getElementById('btnRecordProfile'),
+                btnRecordProfileText: document.getElementById('btnRecordProfileText'),
+                btnResetProfile: document.getElementById('btnResetProfile'),
+                btnCalibrateRoom: document.getElementById('btnCalibrateRoom'),
+                btnCalibrateRoomText: document.getElementById('btnCalibrateRoomText'),
+                sliderSensitivity: document.getElementById('sliderSensitivity'),
+                sensVal: document.getElementById('sensVal'),
+                sliderMatch: document.getElementById('sliderMatch'),
+                matchVal: document.getElementById('matchVal'),
+                sliderDuration: document.getElementById('sliderDuration'),
+                durVal: document.getElementById('durVal'),
+                wakeLogList: document.getElementById('wakeLogList'),
+                btnClearLog: document.getElementById('btnClearLog'),
+                toastContainer: document.getElementById('toastContainer')
+            };
+
+            // --- WĘZŁY WEB AUDIO API ---
+            let audioCtx = null;
+            let masterGain = null;
+            let activeNodes = [];
+            let heartbeatTimer = null;
+            let fadeTimeoutId = null;
+
+            // --- MIKROFON I ANALIZATOR FFT ---
+            let micStream = null;
+            let micSource = null;
+            let analyser = null;
+            let freqData = null;
+            let listenTimerId = null;
+
+            // --- SCREEN WAKE LOCK ---
+            let wakeLock = null;
+
+            // --- UTRZYMANIE PRACY W TLE NA iOS SAFARI ---
+            // Generujemy 1-sekundowy cichy strumień 8-bit PCM WAV, który utrzymuje aktywną sesję audio po zablokowaniu ekranu
+            const iosKeepAliveAudio = (() => {
+                try {
+                    const sampleRate = 8000;
+                    const buffer = new ArrayBuffer(44 + sampleRate);
+                    const view = new DataView(buffer);
+                    const write = (off, str) => {
+                        for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+                    };
+                    write(0, 'RIFF');
+                    view.setUint32(4, 36 + sampleRate, true);
+                    write(8, 'WAVEfmt ');
+                    view.setUint32(16, 16, true);
+                    view.setUint16(20, 1, true);
+                    view.setUint16(22, 1, true);
+                    view.setUint32(24, sampleRate, true);
+                    view.setUint32(28, sampleRate, true);
+                    view.setUint16(32, 1, true);
+                    view.setUint16(34, 8, true);
+                    write(36, 'data');
+                    view.setUint32(40, sampleRate, true);
+                    for (let i = 0; i < sampleRate; i++) view.setUint8(44 + i, 128);
+
+                    const audio = new Audio(URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' })));
+                    audio.loop = true;
+                    audio.playsInline = true;
+                    audio.volume = 0.01;
+                    return audio;
+                } catch (e) {
+                    return null;
+                }
+            })();
+
+            /**
+             * Synchronizuje sesję audio iOS (omija fizyczny przełącznik wyciszenia i podtrzymuje działanie na blokadzie)
+             */
+            function syncIosBackgroundSession(active) {
+                if ('audioSession' in navigator) {
+                    try {
+                        navigator.audioSession.type = (state.isListening || state.autoListen || state.isCalibrating)
+                            ? 'play-and-record'
+                            : 'playback';
+                    } catch (e) {}
+                }
+
+                if (iosKeepAliveAudio) {
+                    if (active) {
+                        if (iosKeepAliveAudio.paused) {
+                            iosKeepAliveAudio.play().catch(() => {});
+                        }
+                    } else {
+                        iosKeepAliveAudio.pause();
+                    }
+                }
+
+                if (active && audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+
+                updateMediaSession();
+            }
+
+            /**
+             * Aktualizuje kontrolki odtwarzania na ekranie blokady (MediaSession API)
+             */
+            function updateMediaSession() {
+                if (!('mediaSession' in navigator)) return;
+                const isActive = state.isPlaying || state.isListening;
+                if (!isActive) {
+                    navigator.mediaSession.playbackState = 'none';
+                    return;
+                }
+
+                const statusTitle = state.isPlaying
+                    ? `${SOUND_NAMES[state.selectedSound] || 'Szum'} — usypianie`
+                    : 'Czujnik snu aktywny (nasłuch)';
+
+                try {
+                    navigator.mediaSession.metadata = new MediaMetadata({
+                        title: statusTitle,
+                        artist: 'Inteligentny Szumiś',
+                        album: state.autoListen ? 'Auto-nasłuch włączony' : 'Tryb ręczny'
+                    });
+                    navigator.mediaSession.playbackState = 'playing';
+
+                    navigator.mediaSession.setActionHandler('pause', () => {
+                        if (state.isPlaying) stopSound(false, false);
+                        if (state.isListening) stopListening();
+                    });
+                    navigator.mediaSession.setActionHandler('play', () => {
+                        if (!state.isPlaying && !state.isListening) startSound();
+                    });
+                } catch (e) {}
+            }
+
+            // --- FUNKCJE POMOCNICZE UI ---
+            function showToast(message, type = 'info') {
+                const toast = document.createElement('div');
+                const colors = {
+                    info: 'bg-slate-900/95 border-slate-700 text-slate-200',
+                    success: 'bg-emerald-950/95 border-emerald-700/70 text-emerald-200',
+                    warn: 'bg-amber-950/95 border-amber-700/70 text-amber-200',
+                    error: 'bg-rose-950/95 border-rose-800/70 text-rose-200'
+                };
+                toast.className = `px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl text-center transition-all duration-300 ${colors[type] || colors.info}`;
+                toast.textContent = message;
+                el.toastContainer.appendChild(toast);
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    setTimeout(() => toast.remove(), 300);
+                }, 3400);
+            }
+
+            function updateStatusUI() {
+                if (state.isCalibrating) {
+                    el.statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+                    el.statusLabel.textContent = 'Kalibracja...';
+                    el.nightStatusText.textContent = 'Kalibracja w toku...';
+                } else if (state.isPlaying) {
+                    el.statusDot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-soft-pulse';
+                    el.statusLabel.textContent = state.isFadingOut ? 'Wyciszam szum...' : 'Odtwarzam szum';
+                    el.nightStatusText.textContent = state.isFadingOut ? 'Łagodne wyciszanie...' : 'Odtwarzam kojący szum';
+                } else if (state.isListening) {
+                    el.statusDot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-soft-pulse';
+                    el.statusLabel.textContent = 'Nasłuchuję dziecka...';
+                    el.nightStatusText.textContent = 'Czujnik snu aktywny — nasłuchuję dziecka';
+                } else {
+                    el.statusDot.className = 'w-2 h-2 rounded-full bg-slate-600';
+                    el.statusLabel.textContent = 'Gotowy';
+                    el.nightStatusText.textContent = 'Tryb nocny aktywny';
+                }
+
+                if (state.isPlaying) {
+                    el.iconPlay.classList.add('hidden');
+                    el.iconStop.classList.remove('hidden');
+                    el.playBtnText.textContent = 'Zatrzymaj';
+                    el.btnTogglePlay.classList.remove('bg-amber-700/90', 'hover:bg-amber-600/90');
+                    el.btnTogglePlay.classList.add('bg-slate-800', 'hover:bg-slate-700', 'border', 'border-amber-700/50');
+                } else {
+                    el.iconPlay.classList.remove('hidden');
+                    el.iconStop.classList.add('hidden');
+                    el.playBtnText.textContent = 'Włącz szum';
+                    el.btnTogglePlay.classList.add('bg-amber-700/90', 'hover:bg-amber-600/90');
+                    el.btnTogglePlay.classList.remove('bg-slate-800', 'hover:bg-slate-700', 'border', 'border-amber-700/50');
+                }
+
+                el.btnListenNowText.textContent = state.isListening
+                    ? 'Zatrzymaj nasłuch'
+                    : 'Przejdź od razu do nasłuchu';
+
+                updateMediaSession();
+            }
+
+            // --- SCREEN WAKE LOCK API ---
+            async function requestWakeLock() {
+                if (!('wakeLock' in navigator)) return;
+                try {
+                    if (!wakeLock) {
+                        wakeLock = await navigator.wakeLock.request('screen');
+                        wakeLock.addEventListener('release', () => { wakeLock = null; });
+                    }
+                } catch (err) {}
+            }
+
+            async function releaseWakeLock() {
+                if (wakeLock) {
+                    try { await wakeLock.release(); } catch (e) {}
+                    wakeLock = null;
+                }
+            }
+
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible' && (state.isPlaying || state.isListening)) {
+                    requestWakeLock();
+                    if (audioCtx && audioCtx.state === 'suspended') {
+                        audioCtx.resume().catch(() => {});
+                    }
+                }
+            });
+
+            // --- DOMYŚLNY PROFIL WIDMOWY PŁACZU NOWORODKA (520 Hz + 1050 Hz) ---
+            function getDefaultBabyProfile() {
+                const raw = new Float32Array(NUM_BANDS);
+                for (let i = 0; i < NUM_BANDS; i++) {
+                    const freq = BAND_MIN_HZ * Math.pow(BAND_MAX_HZ / BAND_MIN_HZ, i / (NUM_BANDS - 1));
+                    const peak1 = Math.exp(-Math.pow((freq - 520) / 220, 2));
+                    const peak2 = 0.65 * Math.exp(-Math.pow((freq - 1050) / 380, 2));
+                    raw[i] = peak1 + peak2 + 0.08;
+                }
+                return normalizeVector(raw);
+            }
+
+            function normalizeVector(vec) {
+                let sumSq = 0;
+                for (let i = 0; i < vec.length; i++) sumSq += vec[i] * vec[i];
+                const norm = Math.sqrt(sumSq) || 1;
+                const out = new Float32Array(vec.length);
+                for (let i = 0; i < vec.length; i++) out[i] = vec[i] / norm;
+                return out;
+            }
+
+            function cosineSimilarity(a, b) {
+                let dot = 0;
+                for (let i = 0; i < a.length; i++) dot += a[i] * b[i];
+                return Math.max(0, Math.min(1, dot));
+            }
+
+            // --- ODCZYT I ZAPIS DANYCH LOKALNYCH ---
+            function loadSavedData() {
+                try {
+                    const savedProfile = localStorage.getItem(STORAGE_KEY_PROFILE);
+                    if (savedProfile) {
+                        const arr = JSON.parse(savedProfile);
+                        if (Array.isArray(arr) && arr.length === NUM_BANDS) {
+                            state.babyProfile = new Float32Array(arr);
+                            state.isCustomProfile = true;
+                            el.profileStatusText.textContent = 'Aktywny: Zapisany profil Twojego dziecka ✓';
+                            el.profileStatusText.className = 'text-[11px] text-emerald-400/90 mt-0.5';
+                        }
+                    }
+                } catch (e) {}
+
+                if (!state.babyProfile) {
+                    state.babyProfile = getDefaultBabyProfile();
+                    state.isCustomProfile = false;
+                }
+
+                try {
+                    const savedLog = localStorage.getItem(STORAGE_KEY_LOG);
+                    if (savedLog) {
+                        state.wakeLog = JSON.parse(savedLog);
+                        renderWakeLog();
+                    }
+                } catch (e) {}
+            }
+
+            function addWakeLog(matchPct) {
+                const now = new Date();
+                const timeStr = now.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                state.wakeLog.unshift({ time: timeStr, match: Math.round(matchPct) });
+                if (state.wakeLog.length > 15) state.wakeLog.pop();
+                try { localStorage.setItem(STORAGE_KEY_LOG, JSON.stringify(state.wakeLog)); } catch (e) {}
+                renderWakeLog();
+            }
+
+            function renderWakeLog() {
+                if (!state.wakeLog.length) {
+                    el.wakeLogList.innerHTML = '<li class="text-slate-500 italic">Brak zarejestrowanych wybudzeń</li>';
+                    return;
+                }
+                el.wakeLogList.innerHTML = state.wakeLog.map(item => `
+                    <li class="flex items-center justify-between py-1 px-2 rounded-lg bg-oled border border-cardBorder/60">
+                        <span class="font-mono text-slate-300">${item.time}</span>
+                        <span class="text-amber-400/90">Dopasowanie: <strong>${item.match}%</strong></span>
+                    </li>
+                `).join('');
+            }
+
+            // --- SYNTEZA DŹWIĘKÓW (WEB AUDIO API) ---
+            function ensureAudioContext() {
+                if (!audioCtx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContextClass();
+                    audioCtx.addEventListener('statechange', () => {
+                        if (audioCtx.state === 'suspended' && (state.isPlaying || state.isListening)) {
+                            audioCtx.resume().catch(() => {});
+                        }
+                    });
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+            }
+
+            function createNoiseBuffer(type) {
+                const sampleRate = audioCtx.sampleRate;
+                const length = sampleRate * 5; // 5-sekundowa płynna pętla
+                const buffer = audioCtx.createBuffer(1, length, sampleRate);
+                const data = buffer.getChannelData(0);
+
+                if (type === 'white') {
+                    for (let i = 0; i < length; i++) {
+                        data[i] = (Math.random() * 2 - 1) * 0.45;
+                    }
+                } else if (type === 'pink') {
+                    // Algorytm Paula Kelleta dla naturalnego szumu różowego
+                    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+                    for (let i = 0; i < length; i++) {
+                        const white = Math.random() * 2 - 1;
+                        b0 = 0.99886 * b0 + white * 0.0555179;
+                        b1 = 0.99332 * b1 + white * 0.0750759;
+                        b2 = 0.96900 * b2 + white * 0.1538520;
+                        b3 = 0.86650 * b3 + white * 0.3104856;
+                        b4 = 0.55000 * b4 + white * 0.5329522;
+                        b5 = -0.7616 * b5 - white * 0.0168980;
+                        data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.09;
+                        b6 = white * 0.115926;
+                    }
+                } else if (type === 'brown') {
+                    let lastOut = 0.0;
+                    for (let i = 0; i < length; i++) {
+                        const white = Math.random() * 2 - 1;
+                        data[i] = (lastOut + (0.02 * white)) / 1.02;
+                        lastOut = data[i];
+                        data[i] *= 2.4;
+                    }
+                }
+                return buffer;
+            }
+
+            function cleanupAudioNodes() {
+                if (fadeTimeoutId) {
+                    clearTimeout(fadeTimeoutId);
+                    fadeTimeoutId = null;
+                }
+                if (heartbeatTimer) {
+                    clearInterval(heartbeatTimer);
+                    heartbeatTimer = null;
+                }
+                activeNodes.forEach(node => {
+                    try { if (node.stop) node.stop(); } catch (e) {}
+                    try { node.disconnect(); } catch (e) {}
+                });
+                activeNodes = [];
+                if (masterGain) {
+                    try { masterGain.disconnect(); } catch (e) {}
+                    masterGain = null;
+                }
+            }
+
+            function startSound(customMinutes = null) {
+                try {
+                    ensureAudioContext();
+                } catch (err) {
+                    showToast('Twoja przeglądarka nie obsługuje Web Audio API.', 'error');
+                    return;
+                }
+
+                if (state.isListening) {
+                    stopListeningLoopOnly();
+                }
+
+                cleanupAudioNodes();
+
+                const now = audioCtx.currentTime;
+                masterGain = audioCtx.createGain();
+                masterGain.gain.setValueAtTime(0.0001, now);
+                // Łagodne wejście dźwięku (3 sekundy)
+                masterGain.gain.linearRampToValueAtTime(state.volume, now + 3.0);
+                masterGain.connect(audioCtx.destination);
+
+                const soundType = state.selectedSound;
+
+                if (soundType === 'white' || soundType === 'pink' || soundType === 'brown') {
+                    const src = audioCtx.createBufferSource();
+                    src.buffer = createNoiseBuffer(soundType);
+                    src.loop = true;
+
+                    const lpf = audioCtx.createBiquadFilter();
+                    lpf.type = 'lowpass';
+                    lpf.frequency.value = soundType === 'white' ? 4500 : (soundType === 'pink' ? 2800 : 1200);
+
+                    src.connect(lpf);
+                    lpf.connect(masterGain);
+                    src.start(now);
+                    activeNodes.push(src, lpf);
+                } else if (soundType === 'rain') {
+                    const src = audioCtx.createBufferSource();
+                    src.buffer = createNoiseBuffer('pink');
+                    src.loop = true;
+
+                    const bpf = audioCtx.createBiquadFilter();
+                    bpf.type = 'bandpass';
+                    bpf.frequency.value = 1100;
+                    bpf.Q.value = 0.55;
+
+                    // Delikatne falowanie deszczu za pomocą LFO 0.14 Hz
+                    const rainGain = audioCtx.createGain();
+                    rainGain.gain.value = 0.85;
+                    const lfo = audioCtx.createOscillator();
+                    const lfoGain = audioCtx.createGain();
+                    lfo.frequency.value = 0.14;
+                    lfoGain.gain.value = 0.15;
+                    lfo.connect(lfoGain);
+                    lfoGain.connect(rainGain.gain);
+
+                    src.connect(bpf);
+                    bpf.connect(rainGain);
+                    rainGain.connect(masterGain);
+
+                    src.start(now);
+                    lfo.start(now);
+                    activeNodes.push(src, bpf, rainGain, lfo, lfoGain);
+                } else if (soundType === 'womb') {
+                    const src = audioCtx.createBufferSource();
+                    src.buffer = createNoiseBuffer('brown');
+                    src.loop = true;
+
+                    const lpf = audioCtx.createBiquadFilter();
+                    lpf.type = 'lowpass';
+                    lpf.frequency.value = 340;
+
+                    src.connect(lpf);
+                    lpf.connect(masterGain);
+                    src.start(now);
+                    activeNodes.push(src, lpf);
+
+                    // Syntetyczne bicie serca (~70 BPM => 857 ms)
+                    const triggerBeat = (delay, freqStart, gainPeak) => {
+                        if (!audioCtx || !masterGain || !state.isPlaying) return;
+                        const t = audioCtx.currentTime + delay;
+                        const osc = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freqStart, t);
+                        osc.frequency.exponentialRampToValueAtTime(32, t + 0.14);
+
+                        g.gain.setValueAtTime(0.0001, t);
+                        g.gain.linearRampToValueAtTime(gainPeak, t + 0.025);
+                        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+
+                        osc.connect(g);
+                        g.connect(masterGain);
+                        osc.start(t);
+                        osc.stop(t + 0.2);
+                    };
+
+                    const playLubDub = () => {
+                        triggerBeat(0.0, 62, 0.55);
+                        triggerBeat(0.24, 52, 0.35);
+                    };
+                    playLubDub();
+                    heartbeatTimer = setInterval(playLubDub, 857);
+                }
+
+                state.isPlaying = true;
+                state.isFadingOut = false;
+                syncIosBackgroundSession(true);
+                requestWakeLock();
+
+                const mins = customMinutes !== null ? customMinutes : state.timerMinutes;
+                startTimer(mins);
+                updateStatusUI();
+            }
+
+            function stopSound(smooth = true, transitionToListen = false) {
+                if (state.timerInterval) {
+                    clearInterval(state.timerInterval);
+                    state.timerInterval = null;
+                }
+                el.timerDisplay.textContent = '--:--';
+
+                if (!state.isPlaying) {
+                    if (transitionToListen) startListening();
+                    return;
+                }
+
+                if (smooth && audioCtx && masterGain) {
+                    state.isFadingOut = true;
+                    updateStatusUI();
+                    const now = audioCtx.currentTime;
+                    const fadeSec = 10.0;
+                    masterGain.gain.cancelScheduledValues(now);
+                    masterGain.gain.setValueAtTime(masterGain.gain.value, now);
+                    masterGain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+
+                    if (fadeTimeoutId) clearTimeout(fadeTimeoutId);
+                    fadeTimeoutId = setTimeout(() => {
+                        fadeTimeoutId = null;
+                        if (!state.isFadingOut) return;
+                        cleanupAudioNodes();
+                        state.isPlaying = false;
+                        state.isFadingOut = false;
+                        if (transitionToListen && state.autoListen) {
+                            startListening();
+                        } else {
+                            syncIosBackgroundSession(false);
+                            releaseWakeLock();
+                            updateStatusUI();
+                        }
+                    }, fadeSec * 1000);
+                } else {
+                    cleanupAudioNodes();
+                    state.isPlaying = false;
+                    state.isFadingOut = false;
+                    if (!state.isListening) {
+                        syncIosBackgroundSession(false);
+                        releaseWakeLock();
+                    }
+                    updateStatusUI();
+                }
+            }
+
+            function startTimer(minutes) {
+                if (state.timerInterval) clearInterval(state.timerInterval);
+                if (!minutes || minutes <= 0) {
+                    state.remainingSeconds = 0;
+                    el.timerDisplay.textContent = '∞';
+                    return;
+                }
+                state.remainingSeconds = minutes * 60;
+                updateTimerDisplay();
+
+                state.timerInterval = setInterval(() => {
+                    state.remainingSeconds--;
+                    updateTimerDisplay();
+                    if (state.remainingSeconds <= 0) {
+                        clearInterval(state.timerInterval);
+                        state.timerInterval = null;
+                        stopSound(true, state.autoListen);
+                    }
+                }, 1000);
+            }
+
+            function updateTimerDisplay() {
+                const m = Math.floor(state.remainingSeconds / 60);
+                const s = state.remainingSeconds % 60;
+                el.timerDisplay.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            }
+
+            // --- MIKROFON I ANALIZA WIDMA FFT ---
+            async function ensureMicrophone() {
+                ensureAudioContext();
+                if (micStream && analyser) {
+                    const tracksActive = micStream.getAudioTracks().some(t => t.readyState === 'live');
+                    if (tracksActive) return true;
+                }
+
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    showToast('Mikrofon jest niedostępny — otwórz stronę przez HTTPS lub sprawdź uprawnienia podglądu.', 'error');
+                    return false;
+                }
+
+                try {
+                    micStream = await navigator.mediaDevices.getUserMedia({
+                        audio: {
+                            echoCancellation: false,
+                            noiseSuppression: false,
+                            autoGainControl: false
+                        }
+                    });
+                    micSource = audioCtx.createMediaStreamSource(micStream);
+                    analyser = audioCtx.createAnalyser();
+                    analyser.fftSize = 2048;
+                    analyser.smoothingTimeConstant = 0.65;
+                    micSource.connect(analyser);
+                    freqData = new Uint8Array(analyser.frequencyBinCount);
+                    return true;
+                } catch (err) {
+                    showToast('Brak dostępu do mikrofonu (zablokowany przez przeglądarkę lub okno podglądu).', 'error');
+                    return false;
+                }
+            }
+
+            function analyzeAudioFrame() {
+                analyser.getByteFrequencyData(freqData);
+                const sampleRate = audioCtx.sampleRate;
+                const binSize = sampleRate / analyser.fftSize;
+
+                // 1. Energia niskich częstotliwości (< 250 Hz — auta, kroki, dudnienie)
+                const lowEndBin = Math.floor(250 / binSize);
+                let lowSum = 0;
+                for (let i = 1; i < lowEndBin; i++) lowSum += freqData[i] / 255;
+                const lowEnergy = lowSum / Math.max(1, lowEndBin - 1);
+
+                // 2. Energia pasma głosu dziecka (300–1600 Hz)
+                const babyStartBin = Math.floor(300 / binSize);
+                const babyEndBin = Math.floor(1600 / binSize);
+                let babySum = 0;
+                for (let i = babyStartBin; i <= babyEndBin; i++) babySum += freqData[i] / 255;
+                const babyEnergy = babySum / Math.max(1, babyEndBin - babyStartBin + 1);
+
+                // 3. Wektor 24 pasm logarytmicznych (250–2500 Hz)
+                const rawVec = new Float32Array(NUM_BANDS);
+                for (let b = 0; b < NUM_BANDS; b++) {
+                    const f1 = BAND_MIN_HZ * Math.pow(BAND_MAX_HZ / BAND_MIN_HZ, b / NUM_BANDS);
+                    const f2 = BAND_MIN_HZ * Math.pow(BAND_MAX_HZ / BAND_MIN_HZ, (b + 1) / NUM_BANDS);
+                    const i1 = Math.max(1, Math.floor(f1 / binSize));
+                    const i2 = Math.min(freqData.length - 1, Math.max(i1, Math.floor(f2 / binSize)));
+                    let sum = 0;
+                    for (let k = i1; k <= i2; k++) sum += freqData[k] / 255;
+                    rawVec[b] = sum / (i2 - i1 + 1);
+                }
+
+                return {
+                    lowEnergy,
+                    babyEnergy,
+                    normalizedVec: normalizeVector(rawVec)
+                };
+            }
+
+            async function startListening() {
+                if (state.isPlaying) {
+                    cleanupAudioNodes();
+                    state.isPlaying = false;
+                    state.isFadingOut = false;
+                    if (state.timerInterval) {
+                        clearInterval(state.timerInterval);
+                        state.timerInterval = null;
+                    }
+                    el.timerDisplay.textContent = '--:--';
+                }
+
+                const ok = await ensureMicrophone();
+                if (!ok) {
+                    state.isListening = false;
+                    syncIosBackgroundSession(false);
+                    updateStatusUI();
+                    return;
+                }
+
+                state.isListening = true;
+                state.detectedDuration = 0;
+                state.lastFrameTime = performance.now();
+                syncIosBackgroundSession(true);
+                requestWakeLock();
+                updateStatusUI();
+
+                if (listenTimerId) clearInterval(listenTimerId);
+                listenTimerId = setInterval(listenLoop, 150);
+            }
+
+            function stopListeningLoopOnly() {
+                state.isListening = false;
+                if (listenTimerId) {
+                    clearInterval(listenTimerId);
+                    listenTimerId = null;
+                }
+                resetMetersUI();
+            }
+
+            function stopListening() {
+                stopListeningLoopOnly();
+                if (!state.isPlaying) {
+                    syncIosBackgroundSession(false);
+                    releaseWakeLock();
+                }
+                updateStatusUI();
+            }
+
+            function resetMetersUI() {
+                el.meterLevelBar.style.width = '0%';
+                el.meterLevelText.textContent = '0%';
+                el.meterMatchBar.style.width = '0%';
+                el.meterMatchText.textContent = '0%';
+                el.meterDurationBar.style.width = '0%';
+                el.meterDurationText.textContent = '0.0 s';
+                el.filterReasonText.textContent = 'Nasłuch nieaktywny';
+                el.filterReasonText.className = 'text-[11px] text-slate-500 text-center pt-1 min-h-[18px]';
+            }
+
+            function listenLoop() {
+                if (!state.isListening || !analyser) return;
+
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+
+                const now = performance.now();
+                // Limit 1.2 s zapewnia poprawne zliczanie czasu nawet przy spowolnieniu timerów w tle na iOS (1 Hz)
+                const dt = Math.min(1.2, (now - state.lastFrameTime) / 1000);
+                state.lastFrameTime = now;
+
+                const { lowEnergy, babyEnergy, normalizedVec } = analyzeAudioFrame();
+
+                const sensMargin = (11 - state.sensitivity) * 0.012;
+                const threshold = Math.max(0.02, state.roomNoiseFloor * 1.4 + sensMargin);
+
+                const similarity = cosineSimilarity(normalizedVec, state.babyProfile);
+                const levelPct = Math.min(100, Math.round((babyEnergy / Math.max(0.05, threshold * 2.2)) * 100));
+                const matchPct = Math.round(similarity * 100);
+
+                const isLoudEnough = babyEnergy >= threshold;
+                const isNotRumble = babyEnergy > lowEnergy * 0.55;
+                const isVoiceMatch = similarity >= state.requiredMatch;
+
+                if (isLoudEnough && isNotRumble && isVoiceMatch) {
+                    state.detectedDuration += dt;
+                    el.filterReasonText.textContent = 'Wykryto głos dziecka — potwierdzam...';
+                    el.filterReasonText.className = 'text-[11px] text-emerald-400/90 text-center pt-1 min-h-[18px]';
+                } else {
+                    state.detectedDuration = Math.max(0, state.detectedDuration - dt * 0.85);
+
+                    if (!isLoudEnough) {
+                        el.filterReasonText.textContent = 'Cisza w pokoju (poniżej progu)';
+                        el.filterReasonText.className = 'text-[11px] text-slate-500 text-center pt-1 min-h-[18px]';
+                    } else if (!isNotRumble) {
+                        el.filterReasonText.textContent = 'Zignorowano: niski hałas tła (dudnienie)';
+                        el.filterReasonText.className = 'text-[11px] text-slate-500 text-center pt-1 min-h-[18px]';
+                    } else {
+                        el.filterReasonText.textContent = 'Zignorowano: inne brzmienie niż głos dziecka';
+                        el.filterReasonText.className = 'text-[11px] text-amber-500/70 text-center pt-1 min-h-[18px]';
+                    }
+                }
+
+                // Aktualizacja pasków postępu wyłącznie przy widocznym ekranie
+                if (document.visibilityState === 'visible') {
+                    el.meterLevelBar.style.width = `${levelPct}%`;
+                    el.meterLevelText.textContent = `${levelPct}%`;
+                    el.meterMatchBar.style.width = `${isLoudEnough ? matchPct : 0}%`;
+                    el.meterMatchText.textContent = `${isLoudEnough ? matchPct : 0}%`;
+
+                    const durPct = Math.min(100, (state.detectedDuration / state.requiredDuration) * 100);
+                    el.meterDurationBar.style.width = `${durPct}%`;
+                    el.meterDurationText.textContent = `${state.detectedDuration.toFixed(1)} s`;
+                }
+
+                // Wyzwolenie szumu po potwierdzeniu wybudzenia
+                if (state.detectedDuration >= state.requiredDuration) {
+                    addWakeLog(matchPct);
+                    showToast(`Wykryto wybudzenie (${matchPct}%) — włączam szum`, 'warn');
+                    const reSootheMinutes = state.timerMinutes > 0 ? state.timerMinutes : 20;
+                    startSound(reSootheMinutes);
+                }
+            }
+
+            // --- KALIBRACJA GŁOSU DZIECKA (5 s) ---
+            async function recordBabyProfile() {
+                if (state.isCalibrating) return;
+                const wasListening = state.isListening;
+                if (state.isPlaying) stopSound(false, false);
+                if (wasListening) stopListeningLoopOnly();
+
+                const ok = await ensureMicrophone();
+                if (!ok) return;
+
+                state.isCalibrating = true;
+                syncIosBackgroundSession(true);
+                updateStatusUI();
+
+                const accum = new Float32Array(NUM_BANDS);
+                let validFrames = 0;
+                const durationMs = 5000;
+                const startTime = performance.now();
+
+                const calTimer = setInterval(() => {
+                    const elapsed = performance.now() - startTime;
+                    const left = Math.max(0, Math.ceil((durationMs - elapsed) / 1000));
+                    el.btnRecordProfileText.textContent = `Nagrywam głos dziecka... (${left} s)`;
+
+                    const { babyEnergy, normalizedVec } = analyzeAudioFrame();
+                    if (babyEnergy > Math.max(0.015, state.roomNoiseFloor * 1.1)) {
+                        for (let i = 0; i < NUM_BANDS; i++) accum[i] += normalizedVec[i];
+                        validFrames++;
+                    }
+
+                    if (elapsed >= durationMs) {
+                        clearInterval(calTimer);
+                        state.isCalibrating = false;
+                        el.btnRecordProfileText.textContent = 'Nagraj wzorzec głosu dziecka (5 s)';
+
+                        if (validFrames > 6) {
+                            state.babyProfile = normalizeVector(accum);
+                            state.isCustomProfile = true;
+                            try {
+                                localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(Array.from(state.babyProfile)));
+                            } catch (e) {}
+                            el.profileStatusText.textContent = 'Aktywny: Zapisany profil Twojego dziecka ✓';
+                            el.profileStatusText.className = 'text-[11px] text-emerald-400/90 mt-0.5';
+                            showToast('Zapisano profil głosu Twojego dziecka!', 'success');
+                        } else {
+                            showToast('Było zbyt cicho — spróbuj nagrać ponownie, gdy dziecko kwili.', 'warn');
+                        }
+
+                        if (wasListening) {
+                            startListening();
+                        } else {
+                            syncIosBackgroundSession(false);
+                            updateStatusUI();
+                        }
+                    }
+                }, 100);
+            }
+
+            // --- KALIBRACJA TŁA POKOJU (3 s) ---
+            async function calibrateRoomNoise() {
+                if (state.isCalibrating) return;
+                const wasListening = state.isListening;
+                if (state.isPlaying) stopSound(false, false);
+                if (wasListening) stopListeningLoopOnly();
+
+                const ok = await ensureMicrophone();
+                if (!ok) return;
+
+                state.isCalibrating = true;
+                syncIosBackgroundSession(true);
+                updateStatusUI();
+
+                let energySum = 0;
+                let frames = 0;
+                const durationMs = 3000;
+                const startTime = performance.now();
+
+                const calTimer = setInterval(() => {
+                    const elapsed = performance.now() - startTime;
+                    const left = Math.max(0, Math.ceil((durationMs - elapsed) / 1000));
+                    el.btnCalibrateRoomText.textContent = `Mierzę ciszę w pokoju... (${left} s)`;
+
+                    const { babyEnergy } = analyzeAudioFrame();
+                    energySum += babyEnergy;
+                    frames++;
+
+                    if (elapsed >= durationMs) {
+                        clearInterval(calTimer);
+                        state.isCalibrating = false;
+                        el.btnCalibrateRoomText.textContent = 'Kalibruj tło pokoju (3 s)';
+                        state.roomNoiseFloor = Math.max(0.008, energySum / Math.max(1, frames));
+                        showToast('Skalibrowano poziom tła pokoju.', 'success');
+
+                        if (wasListening) {
+                            startListening();
+                        } else {
+                            syncIosBackgroundSession(false);
+                            updateStatusUI();
+                        }
+                    }
+                }, 100);
+            }
+
+            // --- OBSŁUGA ZDARZEŃ INTERFEJSU ---
+            el.btnTogglePlay.addEventListener('click', () => {
+                if (state.isPlaying) {
+                    stopSound(false, false);
+                } else {
+                    startSound();
+                }
+            });
+
+            document.querySelectorAll('.sound-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.sound-btn').forEach(b => {
+                        b.classList.remove('bg-amber-950/40', 'border-amber-700/70', 'text-amber-200');
+                        b.classList.add('bg-oled', 'border-cardBorder', 'text-slate-300');
+                    });
+                    btn.classList.remove('bg-oled', 'border-cardBorder', 'text-slate-300');
+                    btn.classList.add('bg-amber-950/40', 'border-amber-700/70', 'text-amber-200');
+
+                    state.selectedSound = btn.dataset.sound;
+                    if (state.isPlaying) {
+                        startSound(state.remainingSeconds > 0 ? Math.ceil(state.remainingSeconds / 60) : 0);
+                    }
+                });
+            });
+
+            el.volumeSlider.addEventListener('input', (e) => {
+                const val = Number(e.target.value);
+                state.volume = val / 100;
+                const tag = val <= 55 ? '(bezpieczna)' : '(uwaga: głośno)';
+                el.volumeLabel.textContent = `${val}% ${tag}`;
+                el.volumeLabel.className = val <= 55 ? 'text-amber-400/90 font-mono' : 'text-rose-400 font-mono';
+
+                if (audioCtx && masterGain && state.isPlaying && !state.isFadingOut) {
+                    masterGain.gain.setTargetAtTime(state.volume, audioCtx.currentTime, 0.08);
+                }
+            });
+
+            document.querySelectorAll('.timer-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.timer-btn').forEach(b => {
+                        b.classList.remove('bg-amber-950/40', 'border-amber-700/70', 'text-amber-200');
+                        b.classList.add('bg-oled', 'border-cardBorder', 'text-slate-400');
+                    });
+                    btn.classList.remove('bg-oled', 'border-cardBorder', 'text-slate-400');
+                    btn.classList.add('bg-amber-950/40', 'border-amber-700/70', 'text-amber-200');
+
+                    state.timerMinutes = Number(btn.dataset.min);
+                    if (state.isPlaying) {
+                        startTimer(state.timerMinutes);
+                    }
+                });
+            });
+
+            el.toggleAutoListen.addEventListener('change', async (e) => {
+                state.autoListen = e.target.checked;
+                if (state.autoListen) {
+                    const ok = await ensureMicrophone();
+                    if (!ok) {
+                        e.target.checked = false;
+                        state.autoListen = false;
+                    } else {
+                        syncIosBackgroundSession(state.isPlaying || state.isListening);
+                        showToast('Auto-nasłuch włączony — uruchomi się po zakończeniu szumu.', 'info');
+                    }
+                } else {
+                    syncIosBackgroundSession(state.isPlaying || state.isListening);
+                }
+            });
+
+            el.btnListenNow.addEventListener('click', () => {
+                if (state.isListening) {
+                    stopListening();
+                } else {
+                    startListening();
+                }
+            });
+
+            el.btnRecordProfile.addEventListener('click', recordBabyProfile);
+            el.btnCalibrateRoom.addEventListener('click', calibrateRoomNoise);
+            el.btnResetProfile.addEventListener('click', () => {
+                state.babyProfile = getDefaultBabyProfile();
+                state.isCustomProfile = false;
+                try { localStorage.removeItem(STORAGE_KEY_PROFILE); } catch (e) {}
+                el.profileStatusText.textContent = 'Aktywny: Domyślny profil noworodka';
+                el.profileStatusText.className = 'text-[11px] text-amber-400/80 mt-0.5';
+                showToast('Przywrócono domyślny profil głosu noworodka.', 'info');
+            });
+
+            el.sliderSensitivity.addEventListener('input', (e) => {
+                state.sensitivity = Number(e.target.value);
+                const labels = {
+                    1: 'Bardzo niska', 2: 'Niska', 3: 'Niska',
+                    4: 'Średnia-', 5: 'Średnia', 6: 'Średnia',
+                    7: 'Wysoka', 8: 'Wysoka', 9: 'Bardzo wysoka', 10: 'Maks.'
+                };
+                el.sensVal.textContent = labels[state.sensitivity] || state.sensitivity;
+            });
+
+            el.sliderMatch.addEventListener('input', (e) => {
+                const v = Number(e.target.value);
+                state.requiredMatch = v / 100;
+                el.matchVal.textContent = `${v}%`;
+            });
+
+            el.sliderDuration.addEventListener('input', (e) => {
+                state.requiredDuration = Number(e.target.value);
+                el.durVal.textContent = `${state.requiredDuration.toFixed(1)} s`;
+            });
+
+            el.btnClearLog.addEventListener('click', () => {
+                state.wakeLog = [];
+                try { localStorage.removeItem(STORAGE_KEY_LOG); } catch (e) {}
+                renderWakeLog();
+            });
+
+            el.btnNightMode.addEventListener('click', () => {
+                el.nightOverlay.classList.remove('hidden');
+                el.nightOverlay.classList.add('flex');
+                requestWakeLock();
+            });
+
+            el.nightOverlay.addEventListener('click', () => {
+                el.nightOverlay.classList.add('hidden');
+                el.nightOverlay.classList.remove('flex');
+            });
+
+            // Start aplikacji
+            loadSavedData();
+            updateStatusUI();
+        })();
+    </script>
+</body>
+</html>
