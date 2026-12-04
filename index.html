@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Szumiś">
     <meta name="mobile-web-app-capable" content="yes">
-    <title>Inteligentny Szumiś v4.0</title>
+    <title>Inteligentny Szumiś v4.1 Eco</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -39,7 +39,7 @@
             overscroll-behavior-y: none;
         }
 
-        /* Rozgwieżdżone, kojące tło nocnego pokoju */
+        /* Rozgwieżdżone tło nocnego pokoju */
         .nursery-sky {
             background-image:
                 radial-gradient(1.5px 1.5px at 18% 12%, rgba(253, 230, 138, 0.45) 50%, transparent 100%),
@@ -64,11 +64,11 @@
         }
 
         .glass-card {
-            background: linear-gradient(180deg, rgba(17, 25, 44, 0.92) 0%, rgba(11, 17, 31, 0.95) 100%);
+            background: linear-gradient(180deg, rgba(17, 25, 44, 0.94) 0%, rgba(11, 17, 31, 0.97) 100%);
             box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05);
         }
 
-        /* Suwaki przyjazne dla kciuka */
+        /* Suwaki */
         input[type="range"] {
             -webkit-appearance: none;
             appearance: none;
@@ -97,15 +97,12 @@
             cursor: pointer;
         }
 
-        /* Animacje misia, gwiazdek i fal czujnika */
+        /* Animacje (aktywne gdy Tryb Eco jest wyłączony) */
         @keyframes cuddleBreathe {
             0%, 100% { transform: translateY(0px) scale(1); }
             50% { transform: translateY(-3.5px) scale(1.025); }
         }
-        .animate-breathe {
-            animation: cuddleBreathe 4.4s ease-in-out infinite;
-            transform-origin: center;
-        }
+        .animate-breathe { animation: cuddleBreathe 4.4s ease-in-out infinite; transform-origin: center; }
 
         @keyframes floatZzz {
             0% { opacity: 0; transform: translate(0, 5px) scale(0.75); }
@@ -129,12 +126,33 @@
         }
         .animate-soft-pulse { animation: softPulse 2.5s ease-in-out infinite; }
 
+        /* TRYB ECO i ZAMROŻENIE GPU (0% obciążenia grafiki w nocy) */
+        body.eco-mode .animate-breathe,
+        body.eco-mode .zzz-1, body.eco-mode .zzz-2, body.eco-mode .zzz-3,
+        body.eco-mode .radar-wave, body.eco-mode .radar-wave-2,
+        body.eco-mode .animate-soft-pulse {
+            animation: none !important;
+        }
+        body.eco-mode .zzz-1, body.eco-mode .zzz-2, body.eco-mode .zzz-3 {
+            opacity: 0.75;
+        }
+        body.eco-mode .radar-wave {
+            opacity: 0.35;
+        }
+        body.eco-mode .radar-wave-2 {
+            display: none;
+        }
+        body.gpu-sleep *, body.gpu-sleep *::before, body.gpu-sleep *::after {
+            animation: none !important;
+            transition: none !important;
+        }
+
         ::-webkit-scrollbar { width: 4px; }
         ::-webkit-scrollbar-track { background: #060913; }
         ::-webkit-scrollbar-thumb { background: #223152; border-radius: 4px; }
     </style>
 </head>
-<body class="min-h-screen font-sans antialiased selection:bg-amber-900/50 selection:text-amber-200 pb-14 relative overflow-x-hidden">
+<body class="eco-mode min-h-screen font-sans antialiased selection:bg-amber-900/50 selection:text-amber-200 pb-14 relative overflow-x-hidden">
 
     <!-- Poświata nocnego nieba -->
     <div id="ambientGlow" class="fixed inset-0 pointer-events-none nursery-sky z-0"></div>
@@ -142,8 +160,8 @@
     <!-- Powiadomienia Toast -->
     <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
 
-    <!-- Okienko zmiany nazwy (dla próbek głosu i własnych szumów) -->
-    <div id="renameModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <!-- Okienko zmiany nazwy -->
+    <div id="renameModal" class="fixed inset-0 bg-black/85 z-50 hidden items-center justify-center p-4">
         <div class="glass-card border border-cardBorder rounded-3xl p-5 w-full max-w-xs flex flex-col gap-3.5">
             <h3 id="renameModalTitle" class="text-sm font-bold text-slate-100">Zmień nazwę</h3>
             <input id="renameInput" type="text" maxlength="32" class="w-full px-3.5 py-2.5 rounded-xl bg-night border border-cardBorder text-sm text-slate-100 focus:outline-none focus:border-amber-400" placeholder="Wpisz własną nazwę...">
@@ -154,48 +172,58 @@
         </div>
     </div>
 
-    <!-- Wygaszacz ekranu OLED z zegarem i ochroną pikseli -->
+    <!-- Wygaszacz ekranu OLED (Zero-FPS Eco Blackout) -->
     <div id="nightOverlay" class="fixed inset-0 bg-black z-40 hidden flex-col items-center justify-center p-8 text-center select-none cursor-pointer">
-        <div id="nightPixelShift" class="opacity-30 flex flex-col items-center gap-2 transition-transform duration-700">
+        <div id="nightInfoBox" class="opacity-25 flex flex-col items-center gap-2">
             <div id="nightClock" class="text-4xl font-light tracking-widest text-amber-400/80 font-mono">00:00</div>
             <p id="nightStatusText" class="text-xs font-medium text-amber-300/80 tracking-wide mt-1">Tryb nocny aktywny</p>
             <p id="nightTimerText" class="text-xs font-mono text-slate-500"></p>
-            <p class="text-[11px] text-slate-700 mt-6">Dotknij ekranu, aby wybudzić widok</p>
+            <p class="text-[11px] text-slate-700 mt-5">Dotknij ekranu, aby wybudzić widok</p>
         </div>
+        <button id="btnPureBlack" type="button" class="absolute bottom-7 px-3.5 py-2 rounded-xl bg-neutral-950 border border-neutral-900 text-[11px] text-neutral-600">
+            Ukryj zegar (100% czerń OLED)
+        </button>
     </div>
 
     <!-- Główny kontener aplikacji -->
-    <div class="relative z-10 max-w-md mx-auto px-4 pt-5 flex flex-col gap-4">
+    <div id="mainAppWrap" class="relative z-10 max-w-md mx-auto px-4 pt-5 flex flex-col gap-4">
 
-        <!-- Nagłówek z oznaczeniem wersji v4.0 -->
-        <header class="flex items-center justify-between">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-500/20 to-amber-900/30 border border-amber-500/30 flex items-center justify-center text-amber-300 shadow-inner">
+        <!-- Nagłówek z przełącznikiem Eco i Wygaszaczem -->
+        <header class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-500/20 to-amber-900/30 border border-amber-500/30 flex items-center justify-center text-amber-300 shrink-0">
                     <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                         <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
                     </svg>
                 </div>
-                <div>
-                    <div class="flex items-center gap-2">
-                        <h1 class="text-base font-extrabold text-slate-100 tracking-tight leading-tight">Inteligentny Szumiś</h1>
-                        <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300">v4.0</span>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <h1 class="text-sm sm:text-base font-extrabold text-slate-100 tracking-tight truncate">Inteligentny Szumiś</h1>
+                        <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 shrink-0">v4.1</span>
                     </div>
                     <div class="flex items-center gap-1.5 mt-0.5">
-                        <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
-                        <span id="statusLabel" class="text-xs text-slate-400">Gotowy do snu</span>
+                        <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
+                        <span id="statusLabel" class="text-xs text-slate-400 truncate">Gotowy do snu</span>
                     </div>
                 </div>
             </div>
 
-            <button id="btnNightMode" type="button" class="px-3.5 py-2 rounded-2xl glass-card border border-cardBorder text-xs font-semibold text-amber-300 hover:border-amber-500/40 active:scale-95 transition flex items-center gap-1.5">
-                <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-                </svg>
-                Wygaś ekran
-            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button id="btnEcoMode" type="button" class="px-2.5 py-2 rounded-2xl border text-xs font-bold transition flex items-center gap-1 bg-emerald-950/60 border-emerald-500/50 text-emerald-300" title="Tryb oszczędzania baterii">
+                    <span>🍃</span>
+                    <span id="ecoBtnLabel">Eco</span>
+                </button>
+
+                <button id="btnNightMode" type="button" class="px-3 py-2 rounded-2xl glass-card border border-cardBorder text-xs font-semibold text-amber-300 hover:border-amber-500/40 active:scale-95 transition flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                    </svg>
+                    <span>Wygaś</span>
+                </button>
+            </div>
         </header>
 
-        <!-- KARTA 1: Śpiący Miś, Dźwięki (+ Własne Szumy), Głośność iPhone i Timer -->
+        <!-- KARTA 1: Śpiący Miś, Dźwięki (+ Własne Szumy do 1 min), Głośność iPhone i Timer -->
         <section class="glass-card border border-cardBorder rounded-3xl p-4 flex flex-col gap-4">
 
             <!-- Scena Śpiącego Misia z pierścieniem postępu -->
@@ -205,8 +233,7 @@
                     <svg class="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 100 100">
                         <circle cx="50" cy="50" r="45" fill="none" stroke="#16223b" stroke-width="4.5" />
                         <circle id="ringProgress" cx="50" cy="50" r="45" fill="none" stroke="#fbbf24" stroke-width="4.5"
-                                stroke-linecap="round" stroke-dasharray="282.74" stroke-dashoffset="282.74"
-                                class="transition-all duration-500" />
+                                stroke-linecap="round" stroke-dasharray="282.74" stroke-dashoffset="282.74" />
                     </svg>
 
                     <!-- Fale czujnika snu podczas nasłuchu -->
@@ -217,42 +244,31 @@
 
                     <!-- Pluszowy Śpiący Miś w nocnej czapeczce na księżycu i chmurce -->
                     <svg id="bearSvgWrap" class="w-20 h-20 animate-breathe" viewBox="0 0 96 96" fill="none">
-                        <!-- Złoty półksiężyc w tle -->
                         <path d="M67 19C58 21 52 29 52 39C52 50 61 59 72 59C75 59 78 58 80 57C76 64 68 69 59 69C45 69 34 58 34 44C34 31 44 20 57 18C60 18 64 18 67 19Z" fill="#fbbf24" opacity="0.24"/>
-                        <!-- Gwiazdki -->
                         <circle cx="23" cy="24" r="1.5" fill="#fde68a" opacity="0.8"/>
                         <circle cx="75" cy="26" r="1.3" fill="#bae6fd" opacity="0.75"/>
-                        <!-- Uszka misia -->
                         <circle cx="29" cy="34" r="10.5" fill="#854d0e" />
                         <circle cx="29" cy="34" r="6" fill="#d97706" />
                         <circle cx="65" cy="34" r="10.5" fill="#854d0e" />
                         <circle cx="65" cy="34" r="6" fill="#d97706" />
-                        <!-- Nocna czapeczka z pomponikiem -->
                         <path d="M35 26 C42 13, 58 14, 69 25 C59 23, 45 24, 35 26 Z" fill="#3b82f6" />
                         <path d="M34 26.5 C44 24, 57 24, 67 26.5" stroke="#dbeafe" stroke-width="3.2" stroke-linecap="round" />
                         <circle cx="71" cy="25" r="3.8" fill="#fef3c7" />
-                        <!-- Głowa pluszowego misia -->
                         <ellipse cx="47" cy="47" rx="24" ry="20.5" fill="#b45309" />
                         <ellipse cx="47" cy="45" rx="22" ry="18.5" fill="#d97706" />
-                        <!-- Jasny pyszczek -->
                         <ellipse cx="47" cy="52.5" rx="10.5" ry="8" fill="#fef3c7" />
-                        <!-- Nosek i uśmiech przez sen -->
                         <ellipse cx="47" cy="49.5" rx="3.8" ry="2.6" fill="#451a03" />
                         <path d="M43.5 54.5 Q47 57.2 50.5 54.5" stroke="#451a03" stroke-width="1.7" stroke-linecap="round" fill="none" />
-                        <!-- Zamknięte oczka z rzęsami -->
                         <path d="M33 44.5 Q37 48 41 44.5" stroke="#451a03" stroke-width="2.2" stroke-linecap="round" fill="none" />
                         <path d="M53 44.5 Q57 48 61 44.5" stroke="#451a03" stroke-width="2.2" stroke-linecap="round" fill="none" />
-                        <!-- Ciepłe rumieńce -->
                         <ellipse cx="31.5" cy="50" rx="3.6" ry="2.2" fill="#fb7185" opacity="0.45" />
                         <ellipse cx="62.5" cy="50" rx="3.6" ry="2.2" fill="#fb7185" opacity="0.45" />
-                        <!-- Puszysta chmurka pod misiem -->
                         <path d="M17 69 C17 62.5, 25 60, 30 63 C34 57.5, 46 57, 51 61.5 C56 57.5, 66 58.5, 69 63.5 C75 62, 80 65, 80 70 C80 75, 74 77.5, 67 77.5 L28 77.5 C21 77.5, 17 74.5, 17 69 Z" fill="#1e293b" stroke="#334155" stroke-width="1.2" />
-                        <!-- Łapki oparte na chmurce -->
                         <ellipse cx="34" cy="63.5" rx="6" ry="4" fill="#92400e" />
                         <ellipse cx="60" cy="63.5" rx="6" ry="4" fill="#92400e" />
                     </svg>
 
-                    <!-- Unoszące się literki Zzz podczas odtwarzania szumu -->
+                    <!-- Unoszące się literki Zzz -->
                     <div id="zzzGroup" class="absolute top-0 right-1 hidden pointer-events-none text-amber-300 font-extrabold select-none">
                         <span class="zzz-1 absolute right-0 top-4 text-[10px]">z</span>
                         <span class="zzz-2 absolute -right-2 top-1.5 text-xs">Z</span>
@@ -282,7 +298,7 @@
                 <span id="playBtnText">Włącz kojący szum</span>
             </button>
 
-            <!-- Wybór dźwięku + Dodawanie własnych szumów -->
+            <!-- Wybór dźwięku + Dodawanie własnych szumów do 1 min (60 s) -->
             <div>
                 <div class="flex items-center justify-between mb-2">
                     <span class="text-xs font-bold text-slate-200">Dźwięki usypiające (wyrównana głośność)</span>
@@ -291,20 +307,20 @@
 
                 <div id="soundGrid" class="grid grid-cols-2 gap-2"></div>
 
-                <!-- Dodawanie własnych szumów z pliku lub mikrofonu -->
+                <!-- Dodawanie własnych szumów z pliku lub mikrofonu do 60 s -->
                 <div class="mt-2.5 p-2.5 rounded-2xl bg-night/70 border border-cardBorder/80">
                     <div class="text-[11px] font-semibold text-slate-300 mb-2 flex items-center justify-between">
-                        <span>➕ Dodaj własny szum (automatycznie wyrównamy głośność)</span>
+                        <span>➕ Własny szum do 1 min (pętla + wyrównanie głośności)</span>
                     </div>
                     <div class="grid grid-cols-2 gap-2">
                         <input id="fileSoundInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac" class="hidden">
                         <button id="btnUploadSound" type="button" class="py-2.5 px-3 rounded-xl bg-cardSoft border border-cardBorder hover:border-amber-500/60 text-xs font-semibold text-slate-200 active:scale-95 transition flex items-center justify-center gap-1.5">
                             <span>📂</span>
-                            <span>Wgraj plik audio</span>
+                            <span>Wgraj plik (1 min)</span>
                         </button>
                         <button id="btnRecordSound" type="button" class="py-2.5 px-3 rounded-xl bg-cardSoft border border-cardBorder hover:border-amber-500/60 text-xs font-semibold text-amber-300 active:scale-95 transition flex items-center justify-center gap-1.5">
                             <span id="recSoundDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-                            <span id="btnRecordSoundText">Nagraj szum</span>
+                            <span id="btnRecordSoundText">Nagraj (do 60s)</span>
                         </button>
                     </div>
                 </div>
@@ -338,7 +354,7 @@
                                 <span id="preampVal" class="font-mono text-amber-300 font-bold">2.5x</span>
                             </div>
                             <input id="sliderPreamp" type="range" min="1.0" max="6.0" step="0.2" value="2.5" class="w-full">
-                            <p class="text-[10px] text-slate-400 mt-1">Podnieś do 3.5x–6.0x, gdy kładziesz iPhone'a w dalszej części pokoju. Wbudowany limiter chroni głośnik przed przesterem.</p>
+                            <p class="text-[10px] text-slate-400 mt-1">Podnieś do 3.5x–6.0x, gdy kładziesz iPhone'a dalej od łóżeczka. Wbudowany limiter chroni głośnik przed przesterem.</p>
                         </div>
 
                         <div>
@@ -440,7 +456,7 @@
                 </div>
 
                 <div id="filterReasonText" class="text-[11px] text-slate-500 text-center pt-1 min-h-[18px]">
-                    Nasłuch nieaktywny
+                    Nasłuch nieaktywny (mikrofon wyłączony — 0% zużycia)
                 </div>
             </div>
         </section>
@@ -458,7 +474,7 @@
             </div>
 
             <p class="text-[11px] text-slate-400 leading-relaxed -mt-1">
-                Nagraj kilka różnych próbek (np. ciche kwilenie, głośniejszy płacz, stękanie przy wybudzaniu) — czujnik porównuje dźwięk ze wszystkimi próbkami naraz, co znacznie zwiększa celność.
+                Nagraj kilka różnych próbek (np. ciche kwilenie, głośniejszy płacz, stękanie przy wybudzaniu) — czujnik porównuje dźwięk ze wszystkimi próbkami naraz.
             </p>
 
             <!-- Lista zapisanych próbek głosu dziecka -->
@@ -476,7 +492,7 @@
                 </button>
             </div>
 
-            <!-- Dokładna kalibracja czułości mikrofonu (w tym wzmocnienie mikrofonu iPhone'a) -->
+            <!-- Dokładna kalibracja czułości mikrofonu -->
             <details class="bg-night/80 border border-cardBorder/80 rounded-2xl p-3 text-xs group">
                 <summary class="font-bold text-slate-200 cursor-pointer list-none flex items-center justify-between">
                     <span>🎛️ Regulacja czułości mikrofonu i filtrów</span>
@@ -540,18 +556,19 @@
             </ul>
         </section>
 
-        <!-- KARTA 5: Wskazówki bezpieczeństwa -->
+        <!-- KARTA 5: Oszczędzanie baterii i bezpieczeństwo -->
         <details class="glass-card border border-cardBorder rounded-3xl p-4 text-xs text-slate-400 group">
-            <summary class="font-bold text-slate-200 cursor-pointer list-none flex items-center justify-between">
-                <span>🛡️ Bezpieczne użytkowanie i ustawienia na noc</span>
+            <summary class="font-bold text-emerald-300 cursor-pointer list-none flex items-center justify-between">
+                <span>🔋 Jak maksymalnie oszczędzać baterię w nocy?</span>
                 <svg class="w-4 h-4 text-slate-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                 </svg>
             </summary>
             <ul class="mt-3 space-y-2 list-disc pl-4 text-slate-400 leading-relaxed">
-                <li><strong>Odległość:</strong> Połóż telefon minimum <strong>1,5–2 metry</strong> od łóżeczka. Jeśli leży dalej, rozwiń <em>Kalibrację wzmocnienia iPhone</em> i podnieś Preamp.</li>
-                <li><strong>Powiadomienia na iOS:</strong> W ustawieniach trybu skupienia <em>Szumiś</em> wybierz <strong>Opcje → Wyciszaj powiadomienia → Zawsze</strong>, aby nic nie przerwało ciszy na wygaszonym ekranie.</li>
-                <li><strong>Własne szumy:</strong> Możesz wgrać dowolny plik MP3/M4A/WAV (np. suszarkę, okap, kołysankę szumiącą) lub nagrać dźwięk mikrofonem — aplikacja sama wyrówna jego głośność do pozostałych i zapętli go bez przeskoków.</li>
+                <li><strong>Zablokuj ekran bocznym przyciskiem:</strong> Włącz szum (lub nasłuch) i naciśnij boczny przycisk blokady iPhone'a — wyłączy to kontroler ekranu i warstwę dotykową, zmniejszając zużycie baterii o ok. 50%. Jeśli używasz przycisku <em>Wygaś</em>, wybierz na dole <em>Ukryj zegar (100% czerń OLED)</em>.</li>
+                <li><strong>Włącz Tryb samolotowy:</strong> Po załadowaniu strony Szumiś działa w 100% offline. Odcięcie sieci 5G/LTE i Wi-Fi oszczędza dużo energii przez noc.</li>
+                <li><strong>Przycisk 🍃 Eco (na górze):</strong> Zostaw go włączonego — wyłącza ciągłe animacje 60 FPS i przełącza mikrofon w adaptacyjny tryb niskiego poboru mocy (próbkowanie co 300 ms w ciszy i skok do 100 ms przy wykryciu dźwięku).</li>
+                <li><strong>Bezpieczna odległość:</strong> Połóż telefon minimum <strong>1,5–2 metry</strong> od łóżeczka dziecka.</li>
             </ul>
         </details>
 
@@ -559,17 +576,18 @@
 
     <script>
         /**
-         * INTELIGENTNY SZUMIŚ v4.0
-         * Kompletna wersja: Cozy Night Nursery UI + Miś na księżycu, timery 5m/10m+, 5-min wyciszanie,
-         * reakcja od 0.5 s, bank do 10 próbek głosu dziecka, kalibracja głośności i mikrofonu iPhone,
-         * własne szumy z auto-normalizacją głośności (Gated RMS / LUFS) i bezszwową pętlą w IndexedDB.
+         * INTELIGENTNY SZUMIŚ v4.1 Eco
+         * - Własne szumy z plików i mikrofonu wydłużone do 60 sekund (1 minuty) z auto-wyrównaniem LUFS/RMS i bezszwową pętlą
+         * - Tryb Eco (domyślnie aktywny): latencyHint 'playback', brak nadpróbkowania, adaptacyjne próbkowanie mikrofonu (300ms cisza / 100ms dźwięk),
+         *   automatyczne wyłączanie zasilania mikrofonu gdy nieużywany, zamrożenie GPU 0 FPS w wygaszaczu OLED i opcja 100% czerni
          */
         (() => {
             const NUM_BANDS = 24;
             const BAND_MIN_HZ = 250;
             const BAND_MAX_HZ = 2500;
-            const FADE_OUT_SECONDS = 300; // 5 minut spokojnego wyciszania
-            const TARGET_RMS = 0.16;      // Wspólny cel głośności dla wszystkich szumów
+            const FADE_OUT_SECONDS = 300;        // 5 minut spokojnego wyciszania
+            const MAX_CUSTOM_SOUND_SEC = 60;     // Pełna 1 minuta własnego szumu
+            const TARGET_RMS = 0.16;
             const MAX_VOICE_SAMPLES = 10;
             const RING_CIRCUMFERENCE = 2 * Math.PI * 45;
 
@@ -602,10 +620,12 @@
                 isCalibrating: false,
                 isRecordingCustomSound: false,
                 autoListen: false,
+                ecoMode: true,         // Domyślnie włączone oszczędzanie energii
+                pureBlackOled: false,
 
                 selectedSound: 'pink',
-                volume: 0.55,          // 0.05 .. 2.00
-                preamp: 2.5,           // 1.0 .. 6.0 (domyślnie mocniejsze wyjście pod iPhone'a)
+                volume: 0.55,
+                preamp: 2.5,
                 speakerBoost: true,
                 soundBalances: {},
 
@@ -614,7 +634,7 @@
                 timerInterval: null,
 
                 roomNoiseFloor: 0.015,
-                micGain: 2.5,          // 1.0 .. 8.0
+                micGain: 2.5,
                 micAgc: false,
                 sensitivity: 7,
                 requiredMatch: 0.68,
@@ -638,11 +658,14 @@
                 btnRenameSave: document.getElementById('btnRenameSave'),
 
                 nightOverlay: document.getElementById('nightOverlay'),
-                nightPixelShift: document.getElementById('nightPixelShift'),
+                nightInfoBox: document.getElementById('nightInfoBox'),
                 nightClock: document.getElementById('nightClock'),
                 nightStatusText: document.getElementById('nightStatusText'),
                 nightTimerText: document.getElementById('nightTimerText'),
+                btnPureBlack: document.getElementById('btnPureBlack'),
                 btnNightMode: document.getElementById('btnNightMode'),
+                btnEcoMode: document.getElementById('btnEcoMode'),
+                ecoBtnLabel: document.getElementById('ecoBtnLabel'),
 
                 statusDot: document.getElementById('statusDot'),
                 statusLabel: document.getElementById('statusLabel'),
@@ -726,7 +749,7 @@
             let micGainNode = null;
             let analyser = null;
             let freqData = null;
-            let listenTimerId = null;
+            let listenTimeoutId = null;
 
             let customRecorderProcessor = null;
             let customRecChunks = [];
@@ -786,6 +809,25 @@
                 updateMediaSession();
             }
 
+            // Wyłącza sprzętowo mikrofon, gdy użytkownik nie korzysta z nasłuchu ani auto-nasłuchu (oszczędność baterii ADC)
+            function releaseMicIfUnused() {
+                if (!state.isListening && !state.autoListen && !state.isCalibrating && !state.isRecordingCustomSound) {
+                    if (micStream) {
+                        micStream.getTracks().forEach(t => t.stop());
+                        micStream = null;
+                    }
+                    if (micSource) {
+                        try { micSource.disconnect(); } catch (e) {}
+                        micSource = null;
+                    }
+                    if (micGainNode) {
+                        try { micGainNode.disconnect(); } catch (e) {}
+                        micGainNode = null;
+                    }
+                    analyser = null;
+                }
+            }
+
             function getSoundDisplayName(soundId) {
                 const b = BUILTIN_SOUNDS.find(s => s.id === soundId);
                 if (b) return b.name;
@@ -809,7 +851,7 @@
 
                 navigator.mediaSession.metadata = new MediaMetadata({
                     title: statusTitle,
-                    artist: 'Inteligentny Szumiś v4.0',
+                    artist: 'Inteligentny Szumiś v4.1 Eco',
                     album: state.autoListen ? 'Auto-nasłuch włączony' : 'Tryb ręczny'
                 });
                 navigator.mediaSession.playbackState = 'playing';
@@ -840,7 +882,7 @@
                 setTimeout(() => {
                     toast.style.opacity = '0';
                     setTimeout(() => toast.remove(), 300);
-                }, 3400);
+                }, 3200);
             }
 
             function openRenameModal(title, currentName, onSave) {
@@ -869,7 +911,7 @@
                 if (e.key === 'Escape') closeRenameModal();
             });
 
-            // --- SCREEN WAKE LOCK & WYGASZACZ OLED ---
+            // --- SCREEN WAKE LOCK & WYGASZACZ OLED ZERO-FPS ---
             async function requestWakeLock() {
                 if (!('wakeLock' in navigator)) return;
                 try {
@@ -887,34 +929,67 @@
                 }
             }
 
+            function isNightOverlayOpen() {
+                return !el.nightOverlay.classList.contains('hidden');
+            }
+
             function updateNightClock() {
+                if (state.pureBlackOled) return;
                 const now = new Date();
                 el.nightClock.textContent = now.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
                 const offsetX = ((now.getMinutes() % 5) - 2) * 4;
                 const offsetY = ((Math.floor(now.getMinutes() / 5) % 5) - 2) * 5;
-                el.nightPixelShift.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+                el.nightInfoBox.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
 
                 if (state.isPlaying) {
                     el.nightTimerText.textContent = state.timerMinutes === 0 && !state.isFadingOut
                         ? 'Odtwarzanie ciągłe (∞)'
                         : `${state.isFadingOut ? 'Wyciszanie' : 'Pozostało'}: ${el.timerDisplay.textContent}`;
                 } else if (state.isListening) {
-                    el.nightTimerText.textContent = 'Mikrofon aktywny';
+                    el.nightTimerText.textContent = 'Czujnik snu aktywny (Eco)';
                 } else {
                     el.nightTimerText.textContent = '';
                 }
             }
 
+            function applyPureBlackUI() {
+                el.nightInfoBox.style.display = state.pureBlackOled ? 'none' : 'flex';
+                el.btnPureBlack.textContent = state.pureBlackOled
+                    ? 'Pokaż przyciemniony zegar'
+                    : 'Ukryj zegar (100% czerń OLED)';
+                el.btnPureBlack.style.opacity = state.pureBlackOled ? '0.18' : '0.85';
+            }
+
+            function applyEcoModeUI() {
+                document.body.classList.toggle('eco-mode', state.ecoMode);
+                if (state.ecoMode) {
+                    el.btnEcoMode.className = 'px-2.5 py-2 rounded-2xl border text-xs font-bold transition flex items-center gap-1 bg-emerald-950/60 border-emerald-500/50 text-emerald-300';
+                    el.ecoBtnLabel.textContent = 'Eco WŁ';
+                } else {
+                    el.btnEcoMode.className = 'px-2.5 py-2 rounded-2xl border text-xs font-semibold transition flex items-center gap-1 bg-card border-cardBorder text-slate-400';
+                    el.ecoBtnLabel.textContent = 'Eco';
+                }
+                if (analyser) {
+                    analyser.fftSize = state.ecoMode ? 1024 : 2048;
+                    freqData = new Uint8Array(analyser.frequencyBinCount);
+                }
+            }
+
             document.addEventListener('visibilitychange', () => {
-                if (document.visibilityState === 'visible' && (state.isPlaying || state.isListening)) {
-                    requestWakeLock();
-                    if (audioCtx && audioCtx.state === 'suspended') {
-                        audioCtx.resume().catch(() => {});
+                if (document.visibilityState === 'hidden') {
+                    document.body.classList.add('gpu-sleep');
+                } else {
+                    if (!isNightOverlayOpen()) document.body.classList.remove('gpu-sleep');
+                    if (state.isPlaying || state.isListening) {
+                        requestWakeLock();
+                        if (audioCtx && audioCtx.state === 'suspended') {
+                            audioCtx.resume().catch(() => {});
+                        }
                     }
                 }
             });
 
-            // --- BAZA INDEXEDDB DLA WŁASNYCH SZUMÓW ---
+            // --- BAZA INDEXEDDB DLA WŁASNYCH SZUMÓW (DO 60 SEKUND) ---
             function openSoundsDB() {
                 return new Promise((resolve, reject) => {
                     const req = indexedDB.open(IDB_NAME, 1);
@@ -997,7 +1072,7 @@
                 return int16;
             }
 
-            // --- WYRÓWNANIE GŁOŚNOŚCI (GATED RMS / LUFS) I BEZSZWOWA PĘTLA ---
+            // --- WYRÓWNANIE GŁOŚNOŚCI (GATED RMS / LUFS) I BEZSZWOWA PĘTLA DO 60 SEKUND ---
             function computePerceptualGatedRms(samples, sampleRate) {
                 const n = samples.length;
                 if (n === 0) return 0.001;
@@ -1057,13 +1132,15 @@
                 while (startIdx < endIdx - sampleRate && Math.abs(rawMono[startIdx]) < silenceThresh) startIdx++;
                 while (endIdx > startIdx + sampleRate && Math.abs(rawMono[endIdx - 1]) < silenceThresh) endIdx--;
 
-                const maxSamples = Math.floor(sampleRate * 40);
+                // Limit do pełnej 1 minuty (61.5 s wejścia daje pełne 60 s po zakładce crossfade)
+                const maxSamples = Math.floor(sampleRate * (MAX_CUSTOM_SOUND_SEC + 1.5));
                 if (endIdx - startIdx > maxSamples) {
                     endIdx = startIdx + maxSamples;
                 }
 
                 let working = rawMono.slice(startIdx, endIdx);
 
+                // Downsampling 2x powyżej 28 kHz oszczędza 50% pamięci RAM i energii dekodera
                 let outRate = sampleRate;
                 if (sampleRate > 28000) {
                     const halfLen = Math.floor(working.length / 2);
@@ -1075,8 +1152,7 @@
                     outRate = Math.floor(sampleRate / 2);
                 }
 
-                // Płynne łączenie końca z początkiem pętli (equal-power crossfade)
-                const fadeSec = Math.min(1.2, Math.max(0.25, (working.length / outRate) * 0.18));
+                const fadeSec = Math.min(1.4, Math.max(0.25, (working.length / outRate) * 0.15));
                 const fadeLen = Math.floor(fadeSec * outRate);
                 const loopLen = working.length - fadeLen;
                 const looped = new Float32Array(loopLen);
@@ -1182,6 +1258,8 @@
             function saveSettings() {
                 try {
                     localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify({
+                        ecoMode: state.ecoMode,
+                        pureBlackOled: state.pureBlackOled,
                         selectedSound: state.selectedSound,
                         volume: state.volume,
                         preamp: state.preamp,
@@ -1203,6 +1281,8 @@
                     const rawSet = localStorage.getItem(STORAGE_KEY_SETTINGS);
                     if (rawSet) {
                         const s = JSON.parse(rawSet);
+                        if (typeof s.ecoMode === 'boolean') state.ecoMode = s.ecoMode;
+                        if (typeof s.pureBlackOled === 'boolean') state.pureBlackOled = s.pureBlackOled;
                         if (typeof s.selectedSound === 'string') state.selectedSound = s.selectedSound;
                         if (typeof s.volume === 'number') state.volume = Math.min(2.0, Math.max(0.05, s.volume));
                         if (typeof s.preamp === 'number') state.preamp = Math.min(6.0, Math.max(1.0, s.preamp));
@@ -1252,6 +1332,8 @@
                     if (savedLog) state.wakeLog = JSON.parse(savedLog);
                 } catch (e) {}
 
+                applyEcoModeUI();
+                applyPureBlackUI();
                 renderSoundGrid();
                 renderVoiceSamples();
                 renderWakeLog();
@@ -1298,7 +1380,7 @@
                                     <span class="text-xs font-bold truncate">${escapeHtml(cs.name)}</span>
                                 </div>
                                 <div class="text-[10px] ${active ? 'text-amber-200/90' : 'text-emerald-400/90'} mt-0.5">
-                                    Własny szum (${Math.round(cs.duration)} s) • ${badge}
+                                    Pętla ${Math.round(cs.duration)} s • ${badge}
                                 </div>
                             </div>
                             <div class="flex items-center gap-1.5 shrink-0">
@@ -1396,7 +1478,7 @@
                     return `
                         <div class="flex items-center justify-between px-3 py-2 rounded-xl border ${borderCls} transition">
                             <div class="flex items-center gap-2 min-w-0">
-                                <span class="w-2 h-2 rounded-full ${isBest ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'} shrink-0"></span>
+                                <span class="w-2 h-2 rounded-full ${isBest ? 'bg-emerald-400' : 'bg-amber-400'} shrink-0"></span>
                                 <span class="text-xs font-semibold text-slate-200 truncate">${escapeHtml(s.name)}</span>
                                 ${isBest ? '<span class="text-[10px] text-emerald-300 font-bold">rozpoznano!</span>' : ''}
                             </div>
@@ -1508,9 +1590,9 @@
                 el.radarWaves.classList.add('hidden');
 
                 if (state.isCalibrating || state.isRecordingCustomSound) {
-                    el.statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+                    el.statusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
                     el.statusLabel.textContent = state.isRecordingCustomSound ? 'Nagrywam własny szum...' : 'Próbkowanie mikrofonu...';
-                    el.heroSubTitle.textContent = 'Trwa analiza dźwięku z mikrofonu...';
+                    el.heroSubTitle.textContent = 'Trwa rejestracja dźwięku z mikrofonu...';
                     el.nightStatusText.textContent = 'Kalibracja w toku...';
                 } else if (state.isPlaying) {
                     el.ambientGlow.classList.add('playing');
@@ -1519,14 +1601,14 @@
                     el.statusLabel.textContent = state.isFadingOut ? 'Spokojne wyciszanie (5 min)...' : 'Odtwarzam kojący szum';
                     el.heroSubTitle.textContent = state.isFadingOut
                         ? 'Głośność łagodnie opada do zera, chroniąc płytki sen'
-                        : (state.autoListen ? 'Po wyciszeniu automatycznie włączy się czujnik snu' : 'Równomierny szum otula maluszka do snu');
+                        : (state.autoListen ? 'Po wyciszeniu automatycznie włączy się czujnik snu' : 'Równomierny szum w trybie niskiego poboru mocy');
                     el.nightStatusText.textContent = state.isFadingOut ? 'Spokojne wyciszanie szumu...' : `Odtwarzam: ${getSoundDisplayName(state.selectedSound)}`;
                 } else if (state.isListening) {
                     el.ambientGlow.classList.add('listening');
                     el.radarWaves.classList.remove('hidden');
                     el.statusDot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-soft-pulse';
-                    el.statusLabel.textContent = 'Czuwam nad snem dziecka...';
-                    el.heroSubTitle.textContent = `Reakcja po ${state.requiredDuration.toFixed(1)} s płaczu • Włączy szum automatycznie`;
+                    el.statusLabel.textContent = state.ecoMode ? 'Czuwam (Tryb Eco)...' : 'Czuwam nad snem dziecka...';
+                    el.heroSubTitle.textContent = `Reakcja po ${state.requiredDuration.toFixed(1)} s płaczu • Adaptacyjne oszczędzanie baterii`;
                     el.nightStatusText.textContent = 'Czujnik snu aktywny — nasłuchuję dziecka';
                 } else {
                     el.statusDot.className = 'w-2 h-2 rounded-full bg-slate-500';
@@ -1555,6 +1637,7 @@
             }
 
             function updateRingProgress(fraction, isFade = false) {
+                if (document.visibilityState === 'hidden' || isNightOverlayOpen()) return;
                 const clamped = Math.max(0, Math.min(1, fraction));
                 const offset = RING_CIRCUMFERENCE * (1 - clamped);
                 el.ringProgress.style.strokeDashoffset = `${offset.toFixed(2)}`;
@@ -1590,12 +1673,17 @@
                 `).join('');
             }
 
-            // --- TOR AUDIO: SYNTEZA, PREAMP iPHONE I LIMITER ---
+            // --- TOR AUDIO Z ENERGOOSZCZĘDNYM BUFOREM PLAYBACK ---
             function ensureAudioContext() {
                 setIosPlayAndRecordSession();
                 if (!audioCtx) {
                     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-                    audioCtx = new AudioContextClass();
+                    try {
+                        // Duży bufor sprzętowy 'playback' znacznie zmniejsza liczbę wybudzeń procesora audio na iOS/Android
+                        audioCtx = new AudioContextClass({ latencyHint: 'playback' });
+                    } catch (e) {
+                        audioCtx = new AudioContextClass();
+                    }
                     audioCtx.addEventListener('statechange', () => {
                         if (audioCtx && audioCtx.state === 'suspended' && (state.isPlaying || state.isListening || state.isCalibrating || state.isRecordingCustomSound)) {
                             audioCtx.resume().catch(() => {});
@@ -1608,7 +1696,7 @@
             }
 
             function makeSoftClipCurve() {
-                const n = 2048;
+                const n = 1024;
                 const curve = new Float32Array(n);
                 for (let i = 0; i < n; i++) {
                     const x = (i * 2) / n - 1;
@@ -1623,7 +1711,7 @@
                 }
 
                 const sr = audioCtx.sampleRate;
-                const length = sr * 6;
+                const length = sr * 8; // 8-sekundowy bufor pętli (mniej operacji pętli na minutę)
                 const raw = new Float32Array(length);
 
                 if (type === 'white') {
@@ -1741,7 +1829,7 @@
 
                 clipperNode = audioCtx.createWaveShaper();
                 clipperNode.curve = makeSoftClipCurve();
-                clipperNode.oversample = '2x';
+                clipperNode.oversample = 'none'; // Brak nadpróbkowania oszczędza procesor DSP bez utraty jakości szumu
 
                 soundBalanceNode.connect(masterGain);
                 masterGain.connect(preampNode);
@@ -1759,6 +1847,8 @@
                     stopListeningLoopOnly();
                 }
 
+                // Jeśli auto-nasłuch jest wyłączony, odetnij zasilanie mikrofonu na czas grania
+                releaseMicIfUnused();
                 cleanupAudioNodes();
 
                 const now = audioCtx.currentTime;
@@ -1822,45 +1912,39 @@
                     src.start(now);
                     activeNodes.push(src);
 
-                    const triggerBeat = (delay, freqStart, freqEnd, gainPeak) => {
-                        if (!audioCtx || !soundBalanceNode || !state.isPlaying) return;
-                        const t = audioCtx.currentTime + delay;
-                        const osc = audioCtx.createOscillator();
-                        const oscHarm = audioCtx.createOscillator();
-                        const g = audioCtx.createGain();
+                    // Wstępnie wygenerowany bufor podwójnego uderzenia serca (Lub-Dub) zapętlony sprzętowo = 0 timerów JS na sekundę!
+                    const sr = audioCtx.sampleRate;
+                    const cycleSec = 0.86;
+                    const beatLen = Math.floor(sr * cycleSec);
+                    const beatBuf = audioCtx.createBuffer(1, beatLen, sr);
+                    const bData = beatBuf.getChannelData(0);
 
-                        osc.type = 'sine';
-                        osc.frequency.setValueAtTime(freqStart, t);
-                        osc.frequency.exponentialRampToValueAtTime(freqEnd, t + 0.16);
-
-                        oscHarm.type = 'triangle';
-                        oscHarm.frequency.setValueAtTime(freqStart * 2.1, t);
-                        oscHarm.frequency.exponentialRampToValueAtTime(freqEnd * 1.9, t + 0.14);
-
-                        const harmMix = audioCtx.createGain();
-                        harmMix.gain.value = 0.42;
-
-                        g.gain.setValueAtTime(0.0001, t);
-                        g.gain.linearRampToValueAtTime(gainPeak, t + 0.025);
-                        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.21);
-
-                        osc.connect(g);
-                        oscHarm.connect(harmMix);
-                        harmMix.connect(g);
-                        g.connect(soundBalanceNode);
-
-                        osc.start(t);
-                        oscHarm.start(t);
-                        osc.stop(t + 0.23);
-                        oscHarm.stop(t + 0.23);
+                    const renderPulse = (offsetSec, fStart, fEnd, peak) => {
+                        const startSample = Math.floor(offsetSec * sr);
+                        const durSamples = Math.floor(0.21 * sr);
+                        let phase1 = 0, phase2 = 0;
+                        for (let i = 0; i < durSamples && (startSample + i) < beatLen; i++) {
+                            const t = i / sr;
+                            const freq = fStart * Math.pow(fEnd / fStart, Math.min(1, t / 0.16));
+                            phase1 += (2 * Math.PI * freq) / sr;
+                            phase2 += (2 * Math.PI * freq * 2.05) / sr;
+                            const env = t < 0.025
+                                ? (t / 0.025) * peak
+                                : peak * Math.exp(-(t - 0.025) * 24);
+                            const tri = (2 / Math.PI) * Math.asin(Math.sin(phase2));
+                            bData[startSample + i] += (Math.sin(phase1) + 0.40 * tri) * env;
+                        }
                     };
 
-                    const playLubDub = () => {
-                        triggerBeat(0.0, 120, 54, 0.45);
-                        triggerBeat(0.25, 98, 48, 0.30);
-                    };
-                    playLubDub();
-                    heartbeatTimer = setInterval(playLubDub, 860);
+                    renderPulse(0.02, 120, 54, 0.45);
+                    renderPulse(0.27, 98, 48, 0.30);
+
+                    const heartSrc = audioCtx.createBufferSource();
+                    heartSrc.buffer = beatBuf;
+                    heartSrc.loop = true;
+                    heartSrc.connect(inputBus);
+                    heartSrc.start(now);
+                    activeNodes.push(heartSrc);
                 }
 
                 state.isPlaying = true;
@@ -1882,6 +1966,7 @@
                 if (!state.isPlaying) {
                     resetTimerBoxUI();
                     if (transitionToListen) startListening();
+                    else releaseMicIfUnused();
                     return;
                 }
 
@@ -1907,8 +1992,10 @@
 
                     state.timerInterval = setInterval(() => {
                         state.remainingSeconds = Math.max(0, Math.ceil((fadeEndTime - Date.now()) / 1000));
-                        updateTimerDisplay();
-                        updateRingProgress(state.remainingSeconds / fadeSec, true);
+                        if (document.visibilityState === 'visible' && !isNightOverlayOpen()) {
+                            updateTimerDisplay();
+                            updateRingProgress(state.remainingSeconds / fadeSec, true);
+                        }
 
                         if (state.remainingSeconds <= 0) {
                             clearInterval(state.timerInterval);
@@ -1923,6 +2010,7 @@
                             if (transitionToListen && state.autoListen) {
                                 startListening();
                             } else {
+                                releaseMicIfUnused();
                                 syncIosBackgroundSession(false);
                                 releaseWakeLock();
                                 updateStatusUI();
@@ -1935,6 +2023,7 @@
                     state.isFadingOut = false;
                     resetTimerBoxUI();
                     if (!state.isListening) {
+                        releaseMicIfUnused();
                         syncIosBackgroundSession(false);
                         releaseWakeLock();
                     }
@@ -1966,8 +2055,10 @@
 
                 state.timerInterval = setInterval(() => {
                     state.remainingSeconds = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
-                    updateTimerDisplay();
-                    updateRingProgress(state.remainingSeconds / totalSec, false);
+                    if (document.visibilityState === 'visible' && !isNightOverlayOpen()) {
+                        updateTimerDisplay();
+                        updateRingProgress(state.remainingSeconds / totalSec, false);
+                    }
 
                     if (state.remainingSeconds <= 0) {
                         clearInterval(state.timerInterval);
@@ -1983,7 +2074,7 @@
                 el.timerDisplay.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
             }
 
-            // --- WGRYWANIE PLIKU AUDIO I NAGRYWANIE WŁASNEGO SZUMU ---
+            // --- WGRYWANIE PLIKU AUDIO I NAGRYWANIE WŁASNEGO SZUMU (DO 60 SEKUND / 1 MIN) ---
             el.btnUploadSound.addEventListener('click', () => {
                 el.fileSoundInput.value = '';
                 el.fileSoundInput.click();
@@ -1994,7 +2085,7 @@
                 if (!file) return;
 
                 ensureAudioContext();
-                showToast('Przetwarzam i wyrównuję głośność pliku...', 'info');
+                showToast('Przetwarzam i wyrównuję głośność pliku (do 60 s)...', 'info');
 
                 try {
                     const arrayBuf = await file.arrayBuffer();
@@ -2004,12 +2095,13 @@
                         return;
                     }
 
-                    const len = decoded.length;
-                    const mono = new Float32Array(len);
+                    // Odczytujemy tylko pierwsze ~62 sekundy nawet z bardzo długiego pliku MP3, oszczędzając RAM
+                    const maxReadLen = Math.min(decoded.length, Math.floor(decoded.sampleRate * (MAX_CUSTOM_SOUND_SEC + 2)));
+                    const mono = new Float32Array(maxReadLen);
                     const chCount = decoded.numberOfChannels;
                     for (let c = 0; c < chCount; c++) {
                         const chData = decoded.getChannelData(c);
-                        for (let i = 0; i < len; i++) mono[i] += chData[i] / chCount;
+                        for (let i = 0; i < maxReadLen; i++) mono[i] += chData[i] / chCount;
                     }
 
                     const norm = processAndNormalizeCustomSamples(mono, decoded.sampleRate, 0);
@@ -2039,7 +2131,7 @@
                     el.activeSoundBadge.textContent = cleanName;
 
                     const sign = norm.dbAdjust >= 0 ? '+' : '';
-                    showToast(`Dodano „${cleanName}” (wyrównano ${sign}${norm.dbAdjust.toFixed(1)} dB)`, 'success');
+                    showToast(`Dodano „${cleanName}” (${Math.round(norm.duration)} s, ${sign}${norm.dbAdjust.toFixed(1)} dB)`, 'success');
 
                     if (state.isPlaying) startSound(state.timerMinutes);
                 } catch (err) {
@@ -2066,9 +2158,9 @@
                 syncIosBackgroundSession(true);
                 updateStatusUI();
 
-                el.recSoundDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping';
+                el.recSoundDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
                 const startTime = performance.now();
-                const maxMs = 20000;
+                const maxMs = MAX_CUSTOM_SOUND_SEC * 1000; // 60 000 ms = 1 minuta
 
                 customRecorderProcessor = audioCtx.createScriptProcessor(4096, 1, 1);
                 const silentSink = audioCtx.createGain();
@@ -2086,11 +2178,11 @@
 
                 const uiTimer = setInterval(() => {
                     const sec = Math.floor((performance.now() - startTime) / 1000);
-                    el.btnRecordSoundText.textContent = `Zatrzymaj (${sec}s / 20s)`;
+                    el.btnRecordSoundText.textContent = `Stop (${sec}s / 60s)`;
                     if (performance.now() - startTime >= maxMs) {
                         finishRecording();
                     }
-                }, 250);
+                }, 300);
 
                 const finishRecording = async () => {
                     if (!state.isRecordingCustomSound) return;
@@ -2104,15 +2196,16 @@
                     customRecorderProcessor = null;
 
                     el.recSoundDot.className = 'w-2 h-2 rounded-full bg-amber-400';
-                    el.btnRecordSoundText.textContent = 'Nagraj szum';
+                    el.btnRecordSoundText.textContent = 'Nagraj (do 60s)';
 
                     const totalLen = customRecChunks.reduce((acc, c) => acc + c.length, 0);
                     const durSec = totalLen / audioCtx.sampleRate;
 
                     if (durSec < 3.0) {
+                        customRecChunks = [];
                         showToast('Nagraj minimum 3 sekundy ciągłego szumu.', 'warn');
                         if (wasListening) startListening();
-                        else { syncIosBackgroundSession(false); updateStatusUI(); }
+                        else { releaseMicIfUnused(); syncIosBackgroundSession(false); updateStatusUI(); }
                         return;
                     }
 
@@ -2151,16 +2244,16 @@
                     el.activeSoundBadge.textContent = defaultName;
 
                     const sign = norm.dbAdjust >= 0 ? '+' : '';
-                    showToast(`Zapisano i wyrównano (${sign}${norm.dbAdjust.toFixed(1)} dB)!`, 'success');
+                    showToast(`Zapisano ${Math.round(norm.duration)} s i wyrównano (${sign}${norm.dbAdjust.toFixed(1)} dB)!`, 'success');
 
                     if (wasListening) startListening();
-                    else { syncIosBackgroundSession(false); updateStatusUI(); }
+                    else { releaseMicIfUnused(); syncIosBackgroundSession(false); updateStatusUI(); }
                 };
 
                 customRecStopFn = finishRecording;
             });
 
-            // --- MIKROFON I DETEKCJA PŁACZU ---
+            // --- MIKROFON I ADAPTACYJNA DETEKCJA PŁACZU (OSZCZĘDZANIE BATERII) ---
             async function ensureMicrophone(forceReopen = false) {
                 ensureAudioContext();
                 if (!forceReopen && micStream && analyser) {
@@ -2213,7 +2306,7 @@
                     micGainNode.gain.value = state.micGain;
 
                     analyser = audioCtx.createAnalyser();
-                    analyser.fftSize = 2048;
+                    analyser.fftSize = state.ecoMode ? 1024 : 2048; // Mniejsze okno FFT w trybie Eco = 2x mniej obliczeń
                     analyser.smoothingTimeConstant = 0.55;
 
                     micSource.connect(micGainNode);
@@ -2239,13 +2332,13 @@
                 const sampleRate = audioCtx.sampleRate;
                 const binSize = sampleRate / analyser.fftSize;
 
-                const lowEndBin = Math.floor(250 / binSize);
+                const lowEndBin = Math.max(2, Math.floor(250 / binSize));
                 let lowSum = 0;
                 for (let i = 1; i < lowEndBin; i++) lowSum += freqData[i] / 255;
                 const lowEnergy = lowSum / Math.max(1, lowEndBin - 1);
 
-                const babyStartBin = Math.floor(300 / binSize);
-                const babyEndBin = Math.floor(1600 / binSize);
+                const babyStartBin = Math.max(1, Math.floor(300 / binSize));
+                const babyEndBin = Math.min(freqData.length - 1, Math.floor(1600 / binSize));
                 let babySum = 0;
                 for (let i = babyStartBin; i <= babyEndBin; i++) babySum += freqData[i] / 255;
                 const babyEnergy = babySum / Math.max(1, babyEndBin - babyStartBin + 1);
@@ -2295,15 +2388,15 @@
                 requestWakeLock();
                 updateStatusUI();
 
-                if (listenTimerId) clearInterval(listenTimerId);
-                listenTimerId = setInterval(listenLoop, 100);
+                if (listenTimeoutId) clearTimeout(listenTimeoutId);
+                listenLoop();
             }
 
             function stopListeningLoopOnly() {
                 state.isListening = false;
-                if (listenTimerId) {
-                    clearInterval(listenTimerId);
-                    listenTimerId = null;
+                if (listenTimeoutId) {
+                    clearTimeout(listenTimeoutId);
+                    listenTimeoutId = null;
                 }
                 if (state.lastBestSampleId) {
                     state.lastBestSampleId = null;
@@ -2314,6 +2407,7 @@
 
             function stopListening() {
                 stopListeningLoopOnly();
+                releaseMicIfUnused();
                 if (!state.isPlaying) {
                     syncIosBackgroundSession(false);
                     releaseWakeLock();
@@ -2328,7 +2422,9 @@
                 el.meterMatchText.textContent = '0%';
                 el.meterDurationBar.style.width = '0%';
                 el.meterDurationText.textContent = '0.0 s';
-                el.filterReasonText.textContent = 'Nasłuch nieaktywny';
+                el.filterReasonText.textContent = (!state.autoListen && !state.isListening)
+                    ? 'Nasłuch nieaktywny (mikrofon wyłączony — 0% zużycia)'
+                    : 'Mikrofon gotowy w czuwaniu';
                 el.filterReasonText.className = 'text-[11px] text-slate-500 text-center pt-1 min-h-[18px]';
             }
 
@@ -2340,50 +2436,68 @@
                 }
 
                 const now = performance.now();
-                const dt = Math.min(1.2, (now - state.lastFrameTime) / 1000);
+                const rawDt = (now - state.lastFrameTime) / 1000;
                 state.lastFrameTime = now;
 
                 const { lowEnergy, babyEnergy, normalizedVec } = analyzeAudioFrame();
 
                 const sensMargin = (11 - state.sensitivity) * 0.011;
                 const threshold = Math.max(0.015, state.roomNoiseFloor * 1.35 + sensMargin);
+                const isLoudEnough = babyEnergy >= threshold;
 
-                const { similarity, bestId, bestName } = evaluateVoiceMatch(normalizedVec);
+                // W trybie Eco w zupełnej ciszy nawet nie liczymy wektorów podobieństwa (dodatkowa oszczędność CPU)
+                let similarity = 0, bestId = null, bestName = '';
+                if (isLoudEnough || (document.visibilityState === 'visible' && !isNightOverlayOpen())) {
+                    const matchRes = evaluateVoiceMatch(normalizedVec);
+                    similarity = matchRes.similarity;
+                    bestId = matchRes.bestId;
+                    bestName = matchRes.bestName;
+                }
+
                 const levelPct = Math.min(100, Math.round((babyEnergy / Math.max(0.045, threshold * 2.1)) * 100));
                 const matchPct = Math.round(similarity * 100);
 
-                const isLoudEnough = babyEnergy >= threshold;
                 const isNotRumble = babyEnergy > lowEnergy * 0.52;
                 const isVoiceMatch = similarity >= state.requiredMatch;
 
+                // Ograniczamy pierwszą klatkę po długim uśpieniu Eco do 0.14 s, aby zachować precyzję dla progu 0,5 s
+                const effectiveDt = state.detectedDuration === 0 ? Math.min(0.14, rawDt) : Math.min(0.6, rawDt);
+
                 if (isLoudEnough && isNotRumble && isVoiceMatch) {
-                    state.detectedDuration += dt;
-                    el.filterReasonText.textContent = `Rozpoznano: ${bestName} (${matchPct}%) — potwierdzam...`;
-                    el.filterReasonText.className = 'text-[11px] text-emerald-400 font-semibold text-center pt-1 min-h-[18px]';
-                    if (bestId !== state.lastBestSampleId && document.visibilityState === 'visible') {
-                        state.lastBestSampleId = bestId;
-                        renderVoiceSamples(bestId);
+                    state.detectedDuration += effectiveDt;
+                    if (document.visibilityState === 'visible' && !isNightOverlayOpen()) {
+                        el.filterReasonText.textContent = `Rozpoznano: ${bestName} (${matchPct}%) — potwierdzam...`;
+                        el.filterReasonText.className = 'text-[11px] text-emerald-400 font-semibold text-center pt-1 min-h-[18px]';
+                        if (bestId !== state.lastBestSampleId) {
+                            state.lastBestSampleId = bestId;
+                            renderVoiceSamples(bestId);
+                        }
                     }
                 } else {
-                    state.detectedDuration = Math.max(0, state.detectedDuration - dt * 0.75);
+                    state.detectedDuration = Math.max(0, state.detectedDuration - Math.min(0.6, rawDt) * 0.75);
                     if (state.lastBestSampleId && state.detectedDuration === 0) {
                         state.lastBestSampleId = null;
-                        if (document.visibilityState === 'visible') renderVoiceSamples(null);
+                        if (document.visibilityState === 'visible' && !isNightOverlayOpen()) renderVoiceSamples(null);
                     }
 
-                    if (!isLoudEnough) {
-                        el.filterReasonText.textContent = 'Spokojny sen — cisza w pokoju';
-                        el.filterReasonText.className = 'text-[11px] text-slate-500 text-center pt-1 min-h-[18px]';
-                    } else if (!isNotRumble) {
-                        el.filterReasonText.textContent = 'Odrzucono: niskie dudnienie tła';
-                        el.filterReasonText.className = 'text-[11px] text-slate-400 text-center pt-1 min-h-[18px]';
-                    } else {
-                        el.filterReasonText.textContent = `Odrzucono: inne brzmienie (${matchPct}% < ${Math.round(state.requiredMatch * 100)}%)`;
-                        el.filterReasonText.className = 'text-[11px] text-amber-300/80 text-center pt-1 min-h-[18px]';
+                    if (document.visibilityState === 'visible' && !isNightOverlayOpen()) {
+                        if (!isLoudEnough) {
+                            el.filterReasonText.textContent = state.ecoMode
+                                ? 'Spokojny sen — czuwanie Eco (niskie zużycie energii)'
+                                : 'Spokojny sen — cisza w pokoju';
+                            el.filterReasonText.className = 'text-[11px] text-slate-500 text-center pt-1 min-h-[18px]';
+                        } else if (!isNotRumble) {
+                            el.filterReasonText.textContent = 'Odrzucono: niskie dudnienie tła';
+                            el.filterReasonText.className = 'text-[11px] text-slate-400 text-center pt-1 min-h-[18px]';
+                        } else {
+                            el.filterReasonText.textContent = `Odrzucono: inne brzmienie (${matchPct}% < ${Math.round(state.requiredMatch * 100)}%)`;
+                            el.filterReasonText.className = 'text-[11px] text-amber-300/80 text-center pt-1 min-h-[18px]';
+                        }
                     }
                 }
 
-                if (document.visibilityState === 'visible') {
+                // Nie przerysowujemy pasków DOM gdy ekran jest wygaszony lub zablokowany (0% obciążenia WebKit)
+                if (document.visibilityState === 'visible' && !isNightOverlayOpen()) {
                     el.meterLevelBar.style.width = `${levelPct}%`;
                     el.meterLevelText.textContent = `${levelPct}%`;
                     el.meterMatchBar.style.width = `${isLoudEnough ? matchPct : 0}%`;
@@ -2399,7 +2513,12 @@
                     showToast(`Wykryto głos dziecka (${matchPct}%) — włączam szum`, 'warn');
                     const reSootheMinutes = state.timerMinutes > 0 ? state.timerMinutes : 20;
                     startSound(reSootheMinutes);
+                    return;
                 }
+
+                // Adaptacyjny interwał: 300 ms w ciszy Eco (3x mniej wybudzeń CPU), 100 ms gdy pojawi się jakikolwiek dźwięk!
+                const nextDelayMs = (state.ecoMode && !isLoudEnough && state.detectedDuration === 0) ? 300 : 100;
+                listenTimeoutId = setTimeout(listenLoop, nextDelayMs);
             }
 
             // --- DOGRYWANIE KOLEJNYCH PRÓBEK GŁOSU DZIECKA (5 s) ---
@@ -2450,16 +2569,16 @@
                             });
                             saveVoiceBank();
                             renderVoiceSamples();
-                            showToast(`Zapisano Próbkę #${sampleNum}! Możesz dograć kolejne dla większej celności.`, 'success');
+                            showToast(`Zapisano Próbkę #${sampleNum}! Możesz dograć kolejne.`, 'success');
                         } else {
                             renderVoiceSamples();
                             showToast('Było zbyt cicho — nagraj próbkę, gdy dziecko kwili lub płacze.', 'warn');
                         }
 
                         if (wasListening) startListening();
-                        else { syncIosBackgroundSession(false); updateStatusUI(); }
+                        else { releaseMicIfUnused(); syncIosBackgroundSession(false); updateStatusUI(); }
                     }
-                }, 90);
+                }, 100);
             }
 
             // --- KALIBRACJA TŁA POKOJU (3 s) ---
@@ -2499,12 +2618,25 @@
                         showToast('Zapisano poziom tła pokoju.', 'success');
 
                         if (wasListening) startListening();
-                        else { syncIosBackgroundSession(false); updateStatusUI(); }
+                        else { releaseMicIfUnused(); syncIosBackgroundSession(false); updateStatusUI(); }
                     }
-                }, 90);
+                }, 100);
             }
 
             // --- OBSŁUGA ZDARZEŃ UI ---
+            el.btnEcoMode.addEventListener('click', () => {
+                state.ecoMode = !state.ecoMode;
+                applyEcoModeUI();
+                updateStatusUI();
+                saveSettings();
+                showToast(
+                    state.ecoMode
+                        ? 'Tryb Eco włączony: minimalne zużycie procesora i GPU.'
+                        : 'Tryb Eco wyłączony: pełne animacje i próbkowanie 10x/s.',
+                    state.ecoMode ? 'success' : 'info'
+                );
+            });
+
             el.btnTogglePlay.addEventListener('click', () => {
                 if (state.isPlaying) stopSound(false, false);
                 else startSound();
@@ -2622,11 +2754,14 @@
                         state.autoListen = false;
                     } else {
                         syncIosBackgroundSession(state.isPlaying || state.isListening);
+                        resetMetersUI();
                         updateStatusUI();
                         showToast('Auto-nasłuch włączony — uruchomi się po wyciszeniu szumu.', 'info');
                     }
                 } else {
+                    releaseMicIfUnused();
                     syncIosBackgroundSession(state.isPlaying || state.isListening);
+                    resetMetersUI();
                     updateStatusUI();
                 }
             });
@@ -2656,12 +2791,22 @@
             });
 
             el.btnNightMode.addEventListener('click', () => {
-                updateNightClock();
-                if (nightClockInterval) clearInterval(nightClockInterval);
-                nightClockInterval = setInterval(updateNightClock, 1000);
+                document.body.classList.add('gpu-sleep'); // Zamraża wszystkie animacje CSS w tle
                 el.nightOverlay.classList.remove('hidden');
                 el.nightOverlay.classList.add('flex');
+                updateNightClock();
+                if (nightClockInterval) clearInterval(nightClockInterval);
+                // Odświeżanie zegara tylko raz na 30 sekund zamiast co 1 s oszczędza baterię
+                nightClockInterval = setInterval(updateNightClock, 30000);
                 requestWakeLock();
+            });
+
+            el.btnPureBlack.addEventListener('click', (e) => {
+                e.stopPropagation();
+                state.pureBlackOled = !state.pureBlackOled;
+                applyPureBlackUI();
+                if (!state.pureBlackOled) updateNightClock();
+                saveSettings();
             });
 
             el.nightOverlay.addEventListener('click', () => {
@@ -2669,8 +2814,10 @@
                     clearInterval(nightClockInterval);
                     nightClockInterval = null;
                 }
+                document.body.classList.remove('gpu-sleep');
                 el.nightOverlay.classList.add('hidden');
                 el.nightOverlay.classList.remove('flex');
+                updateTimerDisplay();
             });
 
             // Inicjalizacja aplikacji
