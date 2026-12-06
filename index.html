@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Szumiś">
     <meta name="mobile-web-app-capable" content="yes">
-    <title>Inteligentny Szumiś v4.2 Offline</title>
+    <title>Inteligentny Szumiś v4.3 Offline</title>
     <style>
         :root {
             --night: #060913;
@@ -105,22 +105,22 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 0.5rem;
+            gap: 0.4rem;
         }
-        .brand-wrap { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
+        .brand-wrap { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
         .brand-icon {
-            width: 2.5rem; height: 2.5rem;
-            border-radius: 1rem;
+            width: 2.4rem; height: 2.4rem;
+            border-radius: 0.95rem;
             background: linear-gradient(135deg, rgba(245,158,11,0.2), rgba(120,53,15,0.3));
             border: 1px solid rgba(245,158,11,0.35);
             display: flex; align-items: center; justify-content: center;
             color: #fcd34d; flex-shrink: 0;
         }
-        .title-row { display: flex; align-items: center; gap: 0.4rem; }
-        .app-title { font-size: 0.98rem; font-weight: 800; color: #f1f5f9; letter-spacing: -0.01em; }
+        .title-row { display: flex; align-items: center; gap: 0.35rem; }
+        .app-title { font-size: 0.95rem; font-weight: 800; color: #f1f5f9; letter-spacing: -0.01em; }
         .ver-badge {
             font-size: 0.62rem; font-weight: 700;
-            padding: 0.12rem 0.38rem; border-radius: 0.38rem;
+            padding: 0.12rem 0.36rem; border-radius: 0.38rem;
             background: rgba(16, 185, 129, 0.16);
             border: 1px solid rgba(16, 185, 129, 0.35);
             color: #6ee7b7; flex-shrink: 0;
@@ -129,16 +129,16 @@
         .status-dot { width: 0.5rem; height: 0.5rem; border-radius: 999px; background: #64748b; flex-shrink: 0; }
         .status-dot.amber { background: var(--amber); }
         .status-dot.sky { background: var(--sky); }
-        .status-text { font-size: 0.75rem; color: var(--muted); }
+        .status-text { font-size: 0.73rem; color: var(--muted); }
 
-        .header-actions { display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0; }
+        .header-actions { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; }
         .pill-btn {
-            padding: 0.5rem 0.7rem;
-            border-radius: 1rem;
+            padding: 0.48rem 0.6rem;
+            border-radius: 0.9rem;
             border: 1px solid var(--border);
             background: rgba(14, 21, 38, 0.9);
-            font-size: 0.75rem; font-weight: 700;
-            display: flex; align-items: center; gap: 0.3rem;
+            font-size: 0.72rem; font-weight: 700;
+            display: flex; align-items: center; gap: 0.25rem;
             color: var(--muted);
         }
         .pill-btn.eco-on {
@@ -147,6 +147,7 @@
             color: #6ee7b7;
         }
         .pill-btn.night-btn { color: #fcd34d; }
+        .pill-btn.reset-btn { color: #93c5fd; }
 
         /* Hero Miś */
         .hero-box {
@@ -488,7 +489,7 @@
 
         .tips-list { margin-top: 0.6rem; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.45rem; color: var(--muted); line-height: 1.45; font-size: 0.72rem; }
 
-        /* Animacje (wyłączane w Trybie Eco dla oszczędzania baterii) */
+        /* Animacje */
         @keyframes cuddleBreathe {
             0%, 100% { transform: translateY(0px) scale(1); }
             50% { transform: translateY(-3.5px) scale(1.025); }
@@ -577,19 +578,22 @@
                 <div style="min-width:0;">
                     <div class="title-row">
                         <h1 class="app-title truncate">Inteligentny Szumiś</h1>
-                        <span class="ver-badge mono">v4.2</span>
+                        <span class="ver-badge mono">v4.3</span>
                     </div>
                     <div class="status-row">
                         <span id="statusDot" class="status-dot"></span>
-                        <span id="statusLabel" class="status-text truncate">Gotowy (100% Offline)</span>
+                        <span id="statusLabel" class="status-text truncate">Gotowy (Auto-Fix Audio)</span>
                     </div>
                 </div>
             </div>
 
             <div class="header-actions">
+                <button id="btnResetAudio" type="button" class="pill-btn reset-btn" title="Awaryjny restart dźwięku iOS">
+                    <span>🔄</span>
+                </button>
                 <button id="btnEcoMode" type="button" class="pill-btn eco-on" title="Tryb oszczędzania baterii">
                     <span>🍃</span>
-                    <span id="ecoBtnLabel">Eco WŁ</span>
+                    <span id="ecoBtnLabel">Eco</span>
                 </button>
                 <button id="btnNightMode" type="button" class="pill-btn night-btn">
                     <span>🌙</span>
@@ -894,7 +898,6 @@
                 <li style="color:var(--dim); font-style:italic; font-size:0.74rem;">Brak zarejestrowanych wybudzeń</li>
             </ul>
 
-            <!-- Eksport / Import pełnej konfiguracji -->
             <div class="sub-panel" style="margin-top:0.2rem;">
                 <div class="sub-panel-title">💾 Kopia zapasowa i przenoszenie na drugi telefon</div>
                 <p class="field-note" style="margin-bottom:0.55rem;">Zapisuje lub przywraca wszystkie suwaki, nagrane próbki głosu dziecka oraz własne szumy.</p>
@@ -915,12 +918,12 @@
         <!-- KARTA 5: Oszczędzanie baterii i Offline -->
         <details class="glass-card fold" style="padding:1rem;">
             <summary style="color:#6ee7b7;">
-                <span>🔋 Tryb 100% Offline i oszczędzanie baterii</span>
+                <span>🔋 Stabilny dźwięk iOS, Offline i oszczędzanie baterii</span>
                 <svg class="chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
             </summary>
             <ul class="tips-list">
-                <li><strong>100% Offline w Trybie samolotowym:</strong> Aplikacja nie pobiera już nic z sieci. Po włączeniu szumu możesz włączyć Tryb samolotowy i zablokować ekran bocznym przyciskiem iPhone'a — zużycie baterii spadnie o połowę.</li>
-                <li><strong>Rytmiczne „Ciii...”:</strong> Nowy dźwięk 🤫 naśladuje uspokajający oddech rodzica (25 oddechów/min) i świetnie wycisza silniejsze rozdrażnienie.</li>
+                <li><strong>Auto-naprawa dźwięku (v4.3):</strong> Aplikacja sama wykrywa zawieszony przez iOS zegar audio („interrupted” / uśpiona karta) i automatycznie restartuje tor dźwiękowy. W razie potrzeby kliknij ikonę <strong>🔄</strong> na górnym pasku.</li>
+                <li><strong>100% Offline w Trybie samolotowym:</strong> Po włączeniu szumu możesz włączyć Tryb samolotowy i zablokować ekran bocznym przyciskiem iPhone'a.</li>
                 <li><strong>Bezpieczna odległość:</strong> Połóż telefon minimum <strong>1,5–2 metry</strong> od łóżeczka dziecka.</li>
             </ul>
         </details>
@@ -929,13 +932,14 @@
 
     <script>
         /**
-         * INTELIGENTNY SZUMIŚ v4.2 Offline
-         * 1. 100% Offline (zero zewnętrznych skryptów/czcionek + rejestracja Service Workera ./sw.js)
-         * 2. Rytmiczne „Ciii... ciii...” (syntetyzator formantu ludzkiego uciszania [ʃ], sprzętowa pętla Eco)
-         * 3. Kopia zapasowa Eksport / Import (.json) dla wszystkich ustawień, próbek głosu i własnych szumów z IndexedDB
+         * INTELIGENTNY SZUMIŚ v4.3 Offline (Self-Healing iOS Audio Engine)
+         * - Pełna obsługa stanu 'interrupted' w iOS Safari + 1-próbkowy impuls odblokowujący na geście dotyku
+         * - Watchdog zegara audioCtx.currentTime (automatyczna przebudowa Zombie AudioContext bez restartu Safari)
+         * - Dynamiczny routing sesji iOS: 'playback' dla czystego grania przez dolny głośnik (omija wyciszenie),
+         *   'play-and-record' wyłącznie gdy mikrofon faktycznie pracuje lub czuwa w auto-nasłuchu
+         * - Przycisk 🔄 ręcznego restartu silnika audio w nagłówku
          */
         (() => {
-            // Rejestracja Service Workera dla otwierania na zimno w Trybie Samolotowym (jeśli plik sw.js jest w repozytorium)
             if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
                 window.addEventListener('load', () => {
                     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -1027,6 +1031,7 @@
                 btnNightMode: document.getElementById('btnNightMode'),
                 btnEcoMode: document.getElementById('btnEcoMode'),
                 ecoBtnLabel: document.getElementById('ecoBtnLabel'),
+                btnResetAudio: document.getElementById('btnResetAudio'),
 
                 statusDot: document.getElementById('statusDot'),
                 statusLabel: document.getElementById('statusLabel'),
@@ -1105,7 +1110,8 @@
             let compressorNode = null;
             let clipperNode = null;
             let activeNodes = [];
-            const builtinBufferCache = {};
+            let builtinBufferCache = {};
+            let playbackWatchdogId = null;
 
             let micStream = null;
             let micSource = null;
@@ -1122,7 +1128,7 @@
             let nightClockInterval = null;
             let renameCallback = null;
 
-            // --- UTRZYMANIE PRACY W TLE NA iOS SAFARI ---
+            // --- DYNAMICZNA SESJA AUDIO iOS + CICHY KEEP-ALIVE ---
             const iosKeepAliveAudio = (() => {
                 const sampleRate = 8000;
                 const buffer = new ArrayBuffer(44 + sampleRate);
@@ -1151,19 +1157,28 @@
                 return audio;
             })();
 
-            function setIosPlayAndRecordSession() {
-                if ('audioSession' in navigator) {
-                    try { navigator.audioSession.type = 'play-and-record'; } catch (e) {}
-                }
+            // Inteligentny wybór trybu sesji:
+            // - 'playback' gdy mikrofon nie jest potrzebny (gwarantuje główny dolny głośnik i omija przełącznik wyciszenia iPhone'a)
+            // - 'play-and-record' gdy mikrofon aktywnie słucha lub czeka w auto-nasłuchu
+            function updateIosAudioSessionMode(forceRecord = false) {
+                if (!('audioSession' in navigator)) return;
+                const hasLiveMic = !!(micStream && micStream.getAudioTracks().some(t => t.readyState === 'live'));
+                const needsMic = forceRecord || state.isListening || state.autoListen || state.isCalibrating || state.isRecordingCustomSound || hasLiveMic;
+                const desiredType = needsMic ? 'play-and-record' : 'playback';
+                try {
+                    if (navigator.audioSession.type !== desiredType) {
+                        navigator.audioSession.type = desiredType;
+                    }
+                } catch (e) {}
             }
 
             function syncIosBackgroundSession(active) {
-                setIosPlayAndRecordSession();
+                updateIosAudioSessionMode();
                 if (active) {
                     if (iosKeepAliveAudio.paused) {
                         iosKeepAliveAudio.play().catch(() => {});
                     }
-                    if (audioCtx && audioCtx.state === 'suspended') {
+                    if (audioCtx && audioCtx.state !== 'running') {
                         audioCtx.resume().catch(() => {});
                     }
                 } else {
@@ -1187,7 +1202,137 @@
                         micGainNode = null;
                     }
                     analyser = null;
+                    updateIosAudioSessionMode(false);
                 }
+            }
+
+            // --- SAMONAPRAWIAJĄCY SIĘ SILNIK WEB AUDIO (SELF-HEALING iOS) ---
+            function createFreshAudioContext() {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                // Bez latencyHint:'playback' — domyślny kontekst zapobiega zamrażaniu wyjścia po uśpieniu w iOS Safari
+                audioCtx = new AudioContextClass();
+                builtinBufferCache = {};
+                state.customSounds.forEach(cs => { cs.audioBuffer = null; });
+
+                audioCtx.addEventListener('statechange', () => {
+                    if (!audioCtx) return;
+                    const shouldBeRunning = state.isPlaying || state.isListening || state.isCalibrating || state.isRecordingCustomSound;
+                    // Obsługa zarówno 'suspended', jak i specyficznego dla Apple stanu 'interrupted'
+                    if (shouldBeRunning && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) {
+                        audioCtx.resume().catch(() => {});
+                    }
+                });
+            }
+
+            // Synchroniczne wybudzenie wywoływane bezpośrednio wewnątrz kliknięcia użytkownika (wymóg WebKit)
+            function unlockAudioOnUserGesture(forceRecord = false) {
+                updateIosAudioSessionMode(forceRecord);
+                if (!audioCtx || audioCtx.state === 'closed') {
+                    createFreshAudioContext();
+                }
+                if (audioCtx.state !== 'running') {
+                    try { audioCtx.resume().catch(() => {}); } catch (e) {}
+                }
+                // 1-próbkowy niesłyszalny impuls sprzętowy zdejmujący blokadę wyjścia CoreAudio na iOS
+                try {
+                    const silentBuf = audioCtx.createBuffer(1, 1, 22050);
+                    const src = audioCtx.createBufferSource();
+                    src.buffer = silentBuf;
+                    src.connect(audioCtx.destination);
+                    src.start(0);
+                } catch (e) {}
+            }
+
+            // Sprawdza czy zegar AudioContext faktycznie tyka; jeśli wisi (Zombie Context), przebudowuje tor audio
+            async function ensureHealthyAudioContext(forceRebuild = false) {
+                if (forceRebuild || !audioCtx || audioCtx.state === 'closed') {
+                    await teardownAudioContextOnly();
+                    createFreshAudioContext();
+                }
+
+                if (audioCtx.state !== 'running') {
+                    try {
+                        await Promise.race([
+                            audioCtx.resume(),
+                            new Promise(r => setTimeout(r, 350))
+                        ]);
+                    } catch (e) {}
+                }
+
+                // Test ruchu zegara sprzętowego (80 ms)
+                const t0 = audioCtx.currentTime;
+                await new Promise(r => setTimeout(r, 80));
+                const t1 = audioCtx.currentTime;
+
+                if (audioCtx.state !== 'running' || t1 <= t0) {
+                    // Kontekst zawieszony przez iOS — pełna przebudowa bez ubijania Safari
+                    await teardownAudioContextOnly();
+                    createFreshAudioContext();
+                    try { await audioCtx.resume(); } catch (e) {}
+
+                    // Jeśli mikrofon był podpięty do starego kontekstu, podepnij go ponownie
+                    if (micStream && micStream.getAudioTracks().some(t => t.readyState === 'live')) {
+                        rebuildMicGraphForNewContext();
+                    }
+                    return true; // Zwraca informację, że wykonano auto-reset
+                }
+                return false;
+            }
+
+            async function teardownAudioContextOnly() {
+                cleanupAudioNodes();
+                if (micSource) { try { micSource.disconnect(); } catch (e) {} micSource = null; }
+                if (micGainNode) { try { micGainNode.disconnect(); } catch (e) {} micGainNode = null; }
+                analyser = null;
+                if (audioCtx) {
+                    try { await audioCtx.close(); } catch (e) {}
+                    audioCtx = null;
+                }
+            }
+
+            function rebuildMicGraphForNewContext() {
+                if (!audioCtx || !micStream) return;
+                try {
+                    micSource = audioCtx.createMediaStreamSource(micStream);
+                    micGainNode = audioCtx.createGain();
+                    micGainNode.gain.value = state.micGain;
+                    analyser = audioCtx.createAnalyser();
+                    analyser.fftSize = state.ecoMode ? 1024 : 2048;
+                    analyser.smoothingTimeConstant = 0.55;
+                    micSource.connect(micGainNode);
+                    micGainNode.connect(analyser);
+                    freqData = new Uint8Array(analyser.frequencyBinCount);
+                } catch (e) {}
+            }
+
+            // Ręczny przycisk 🔄 Reset Audio w nagłówku (gdy iOS po rozmowie telefonicznej wyciszy kartę)
+            async function manualResetAudioEngine() {
+                unlockAudioOnUserGesture(state.isListening || state.autoListen);
+                const wasPlaying = state.isPlaying;
+                const wasListening = state.isListening;
+                const minsLeft = state.isFadingOut
+                    ? state.timerMinutes
+                    : (state.remainingSeconds > 0 ? Math.ceil(state.remainingSeconds / 60) : state.timerMinutes);
+
+                iosKeepAliveAudio.pause();
+                iosKeepAliveAudio.currentTime = 0;
+
+                if (micStream) {
+                    micStream.getTracks().forEach(t => t.stop());
+                    micStream = null;
+                }
+                await teardownAudioContextOnly();
+                createFreshAudioContext();
+                try { await audioCtx.resume(); } catch (e) {}
+
+                if (wasPlaying) {
+                    await startSound(minsLeft, true);
+                } else if (wasListening) {
+                    await startListening();
+                } else if (state.autoListen) {
+                    await ensureMicrophone(true);
+                }
+                showToast('Silnik dźwięku został zresetowany i odblokowany.', 'success');
             }
 
             function getSoundDisplayName(soundId) {
@@ -1213,7 +1358,7 @@
 
                 navigator.mediaSession.metadata = new MediaMetadata({
                     title: statusTitle,
-                    artist: 'Inteligentny Szumiś v4.2',
+                    artist: 'Inteligentny Szumiś v4.3',
                     album: state.autoListen ? 'Auto-nasłuch włączony' : 'Tryb Offline'
                 });
                 navigator.mediaSession.playbackState = 'playing';
@@ -1317,26 +1462,43 @@
             function applyEcoModeUI() {
                 document.body.classList.toggle('eco-mode', state.ecoMode);
                 el.btnEcoMode.classList.toggle('eco-on', state.ecoMode);
-                el.ecoBtnLabel.textContent = state.ecoMode ? 'Eco WŁ' : 'Eco';
+                el.ecoBtnLabel.textContent = state.ecoMode ? 'Eco' : 'Eco WYŁ';
                 if (analyser) {
                     analyser.fftSize = state.ecoMode ? 1024 : 2048;
                     freqData = new Uint8Array(analyser.frequencyBinCount);
                 }
             }
 
-            document.addEventListener('visibilitychange', () => {
+            // Automatyczne sprawdzanie i leczenie toru audio po powrocie na kartę Safari
+            document.addEventListener('visibilitychange', async () => {
                 if (document.visibilityState === 'hidden') {
                     document.body.classList.add('gpu-sleep');
                 } else {
                     if (!isNightOverlayOpen()) document.body.classList.remove('gpu-sleep');
                     if (state.isPlaying || state.isListening) {
                         requestWakeLock();
-                        if (audioCtx && audioCtx.state === 'suspended') {
-                            audioCtx.resume().catch(() => {});
+                        if (audioCtx && audioCtx.state !== 'running') {
+                            try { await audioCtx.resume(); } catch (e) {}
+                        }
+                        if (iosKeepAliveAudio.paused) {
+                            iosKeepAliveAudio.play().catch(() => {});
                         }
                     }
                 }
             });
+
+            window.addEventListener('pageshow', () => {
+                if ((state.isPlaying || state.isListening) && audioCtx && audioCtx.state !== 'running') {
+                    audioCtx.resume().catch(() => {});
+                }
+            });
+
+            // Globalny jednorazowy odblokowywacz na dotyk, gdyby iOS uśpił kontekst w tle
+            document.addEventListener('touchstart', () => {
+                if (audioCtx && audioCtx.state !== 'running' && (state.isPlaying || state.isListening)) {
+                    audioCtx.resume().catch(() => {});
+                }
+            }, { passive: true });
 
             // --- INDEXEDDB DLA WŁASNYCH SZUMÓW ---
             function openSoundsDB() {
@@ -1413,7 +1575,7 @@
             }
 
             function int16ToAudioBuffer(pcmInt16, sampleRate) {
-                ensureAudioContext();
+                if (!audioCtx || audioCtx.state === 'closed') createFreshAudioContext();
                 const float32 = new Float32Array(pcmInt16.length);
                 for (let i = 0; i < pcmInt16.length; i++) {
                     float32[i] = pcmInt16[i] / 32768;
@@ -1432,7 +1594,6 @@
                 return int16;
             }
 
-            // Bezpieczna konwersja Int16 <-> Base64 w blokach 8 KB (dla kopii zapasowej 60-sekundowych szumów)
             function int16ToBase64(int16Arr) {
                 const bytes = new Uint8Array(int16Arr.buffer, int16Arr.byteOffset, int16Arr.byteLength);
                 let binary = '';
@@ -1452,12 +1613,12 @@
                 return new Int16Array(bytes.buffer);
             }
 
-            // --- EKSPORT I IMPORT PEŁNEJ KOPII ZAPASOWEJ (.JSON) ---
+            // --- EKSPORT I IMPORT KOPII ZAPASOWEJ ---
             el.btnExportBackup.addEventListener('click', () => {
                 try {
                     const payload = {
                         app: 'inteligentny_szumis',
-                        version: '4.2',
+                        version: '4.3',
                         exportedAt: new Date().toISOString(),
                         settings: JSON.parse(localStorage.getItem(STORAGE_KEY_SETTINGS) || '{}'),
                         voiceSamples: state.voiceSamples.map(s => ({
@@ -1521,15 +1682,12 @@
                     if (data.settings && typeof data.settings === 'object') {
                         localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(data.settings));
                     }
-
                     if (Array.isArray(data.voiceSamples)) {
                         localStorage.setItem(STORAGE_KEY_VOICE_BANK, JSON.stringify(data.voiceSamples));
                     }
-
                     if (Array.isArray(data.wakeLog)) {
                         localStorage.setItem(STORAGE_KEY_LOG, JSON.stringify(data.wakeLog));
                     }
-
                     if (Array.isArray(data.customSounds)) {
                         await clearCustomSoundsDB();
                         for (const cs of data.customSounds) {
@@ -1550,7 +1708,7 @@
                     loadSavedData();
                     await loadCustomSoundsFromDB();
                     updateStatusUI();
-                    showToast('Przywrócono wszystkie ustawienia, próbki głosu i szumy!', 'success');
+                    showToast('Przywrócono ustawienia, próbki głosu i szumy!', 'success');
                 } catch (err) {
                     showToast('Błąd wczytywania pliku kopii zapasowej.', 'error');
                 }
@@ -1871,6 +2029,7 @@
                         saveSettings();
 
                         if (state.isPlaying) {
+                            unlockAudioOnUserGesture(state.autoListen);
                             const minsLeft = state.isFadingOut
                                 ? state.timerMinutes
                                 : (state.remainingSeconds > 0 ? Math.ceil(state.remainingSeconds / 60) : 0);
@@ -2129,26 +2288,6 @@
             }
 
             // --- TOR AUDIO + SYNTEZATOR RYTMICZNEGO „CIII... CIII...” ---
-            function ensureAudioContext() {
-                setIosPlayAndRecordSession();
-                if (!audioCtx) {
-                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-                    try {
-                        audioCtx = new AudioContextClass({ latencyHint: 'playback' });
-                    } catch (e) {
-                        audioCtx = new AudioContextClass();
-                    }
-                    audioCtx.addEventListener('statechange', () => {
-                        if (audioCtx && audioCtx.state === 'suspended' && (state.isPlaying || state.isListening || state.isCalibrating || state.isRecordingCustomSound)) {
-                            audioCtx.resume().catch(() => {});
-                        }
-                    });
-                }
-                if (audioCtx.state === 'suspended') {
-                    audioCtx.resume().catch(() => {});
-                }
-            }
-
             function makeSoftClipCurve() {
                 const n = 1024;
                 const curve = new Float32Array(n);
@@ -2159,7 +2298,6 @@
                 return curve;
             }
 
-            // Filtr rezonansowy 2-rzędowy (biquad bandpass) do realistycznego formantu głoski „Ciii / Shhh”
             function applyBandpassFormant(input, sr, centerHz, q) {
                 const out = new Float32Array(input.length);
                 const w0 = (2 * Math.PI * centerHz) / sr;
@@ -2187,14 +2325,12 @@
 
                 const sr = audioCtx.sampleRate;
 
-                // Specjalny syntetyzator rytmicznego „Ciii... ciii...” (2 naturalne oddechy w pętli 4.8 s = 25 oddechów/min)
                 if (type === 'shush') {
-                    const totalSec = 4.8; // 2 cykle po 2.4 s (zaczyna i kończy się w naturalnej przerwie oddechu = idealna pętla bez szwu)
+                    const totalSec = 4.8;
                     const len = Math.floor(sr * totalSec);
                     const noise = new Float32Array(len);
                     for (let i = 0; i < len; i++) noise[i] = Math.random() * 2 - 1;
 
-                    // Trzy formanty ludzkiego „Ciii / Shhh”: ciepło ust (950 Hz), główny syk podniebienny (2350 Hz) i miękki detal (3700 Hz)
                     const fWarm = applyBandpassFormant(noise, sr, 950, 1.3);
                     const fMain = applyBandpassFormant(noise, sr, 2350, 1.8);
                     const fAir  = applyBandpassFormant(noise, sr, 3700, 2.2);
@@ -2205,27 +2341,24 @@
                     for (let i = 0; i < len; i++) {
                         const t = i / sr;
                         const cycleIdx = Math.floor(t / cycleSec);
-                        const tc = t - cycleIdx * cycleSec; // 0 .. 2.4 s
-                        // Subtelna różnica między 1. a 2. wydechem, żeby brzmiało jak żywy rodzic
+                        const tc = t - cycleIdx * cycleSec;
                         const breathScale = cycleIdx === 0 ? 1.0 : 0.93;
 
-                        // Obwiednia wydechu „Ciiiiii...” (od 0.15 s do 1.70 s w każdym cyklu 2.4 s)
                         let env = 0;
                         if (tc >= 0.15 && tc < 0.35) {
                             const p = (tc - 0.15) / 0.20;
-                            env = Math.sin(p * Math.PI * 0.5); // Miękki wdech/atak ust
+                            env = Math.sin(p * Math.PI * 0.5);
                         } else if (tc >= 0.35 && tc < 1.15) {
                             const p = (tc - 0.35) / 0.80;
-                            env = 1.0 - 0.12 * p; // Stabilne wyciszające „ciiiii”
+                            env = 1.0 - 0.12 * p;
                         } else if (tc >= 1.15 && tc < 1.75) {
                             const p = (tc - 1.15) / 0.60;
-                            env = 0.88 * Math.pow(Math.cos(p * Math.PI * 0.5), 1.6); // Naturalne wygaśnięcie oddechu
+                            env = 0.88 * Math.pow(Math.cos(p * Math.PI * 0.5), 1.6);
                         }
 
-                        // Lekki ruch powietrza na początku dmuchnięcia
                         const airBoost = (tc >= 0.15 && tc < 0.65) ? 1.18 : 0.85;
                         const sample = (fWarm[i] * 0.48 + fMain[i] * 0.95 + fAir[i] * 0.32 * airBoost) * env * breathScale;
-                        raw[i] = sample + fWarm[i] * 0.015; // Minimalne tło pokoju
+                        raw[i] = sample + fWarm[i] * 0.015;
                     }
 
                     const rms = computePerceptualGatedRms(raw, sr);
@@ -2313,6 +2446,10 @@
             }
 
             function cleanupAudioNodes() {
+                if (playbackWatchdogId) {
+                    clearTimeout(playbackWatchdogId);
+                    playbackWatchdogId = null;
+                }
                 activeNodes.forEach(node => {
                     try { if (node.stop) node.stop(); } catch (e) {}
                     try { node.disconnect(); } catch (e) {}
@@ -2331,8 +2468,11 @@
                 soundBalanceNode.gain.value = state.soundBalances[state.selectedSound] ?? 1.0;
 
                 masterGain = audioCtx.createGain();
-                masterGain.gain.setValueAtTime(0.0001, now);
-                masterGain.gain.linearRampToValueAtTime(state.volume, now + 2.5);
+                // Bezpieczne narastanie: zaczynamy od 15% docelowej głośności i płynnie dociągamy w 1.5 s
+                // (nawet przy chwilowym przycięciu zegara iOS dźwięk jest słyszalny od pierwszej chwili)
+                const initialGain = Math.max(0.02, state.volume * 0.15);
+                masterGain.gain.setValueAtTime(initialGain, now);
+                masterGain.gain.linearRampToValueAtTime(state.volume, now + 1.5);
 
                 preampNode = audioCtx.createGain();
                 preampNode.gain.value = state.preamp;
@@ -2364,11 +2504,19 @@
                 return soundBalanceNode;
             }
 
-            function startSound(customMinutes = null) {
-                ensureAudioContext();
+            async function startSound(customMinutes = null, isRetry = false) {
                 if (state.isListening) stopListeningLoopOnly();
 
                 releaseMicIfUnused();
+                updateIosAudioSessionMode(state.autoListen);
+
+                if (!audioCtx || audioCtx.state === 'closed') {
+                    createFreshAudioContext();
+                }
+                if (audioCtx.state !== 'running') {
+                    try { await audioCtx.resume(); } catch (e) {}
+                }
+
                 cleanupAudioNodes();
 
                 const now = audioCtx.currentTime;
@@ -2380,23 +2528,23 @@
                     if (!customObj) {
                         state.selectedSound = 'pink';
                         renderSoundGrid();
-                        return startSound(customMinutes);
+                        return startSound(customMinutes, isRetry);
                     }
-                    if (!customObj.audioBuffer) {
+                    if (!customObj.audioBuffer || customObj.audioBuffer.sampleRate !== customObj.sampleRate) {
                         customObj.audioBuffer = int16ToAudioBuffer(customObj.pcmInt16, customObj.sampleRate);
                     }
                     const src = audioCtx.createBufferSource();
                     src.buffer = customObj.audioBuffer;
                     src.loop = true;
                     src.connect(inputBus);
-                    src.start(now);
+                    src.start(0);
                     activeNodes.push(src);
                 } else if (soundId === 'white' || soundId === 'pink' || soundId === 'brown' || soundId === 'shush') {
                     const src = audioCtx.createBufferSource();
                     src.buffer = getNormalizedBuiltinBuffer(soundId);
                     src.loop = true;
                     src.connect(inputBus);
-                    src.start(now);
+                    src.start(0);
                     activeNodes.push(src);
                 } else if (soundId === 'rain') {
                     const src = audioCtx.createBufferSource();
@@ -2421,15 +2569,15 @@
                     bpf.connect(rainGain);
                     rainGain.connect(inputBus);
 
-                    src.start(now);
-                    lfo.start(now);
+                    src.start(0);
+                    lfo.start(0);
                     activeNodes.push(src, bpf, rainGain, lfo, lfoGain);
                 } else if (soundId === 'womb') {
                     const src = audioCtx.createBufferSource();
                     src.buffer = getNormalizedBuiltinBuffer('womb');
                     src.loop = true;
                     src.connect(inputBus);
-                    src.start(now);
+                    src.start(0);
                     activeNodes.push(src);
 
                     const sr = audioCtx.sampleRate;
@@ -2462,7 +2610,7 @@
                     heartSrc.buffer = beatBuf;
                     heartSrc.loop = true;
                     heartSrc.connect(inputBus);
-                    heartSrc.start(now);
+                    heartSrc.start(0);
                     activeNodes.push(heartSrc);
                 }
 
@@ -2474,6 +2622,23 @@
                 const mins = customMinutes !== null ? customMinutes : state.timerMinutes;
                 startTimer(mins);
                 updateStatusUI();
+
+                // WATCHDOG: Po 180 ms sprawdzamy, czy zegar sprzętowy ruszył.
+                // Jeśli iOS zawiesił stary kontekst (brak dźwięku), automatycznie przebudowujemy cały tor!
+                if (!isRetry) {
+                    const checkTime0 = audioCtx.currentTime;
+                    playbackWatchdogId = setTimeout(async () => {
+                        playbackWatchdogId = null;
+                        if (!state.isPlaying || !audioCtx) return;
+                        if (audioCtx.state !== 'running' || audioCtx.currentTime <= checkTime0) {
+                            await ensureHealthyAudioContext(true);
+                            if (state.isPlaying) {
+                                await startSound(mins, true);
+                                showToast('Automatycznie odświeżono uśpiony tor audio iOS.', 'info');
+                            }
+                        }
+                    }, 180);
+                }
             }
 
             function stopSound(smooth = true, transitionToListen = false) {
@@ -2579,6 +2744,11 @@
                         updateRingProgress(state.remainingSeconds / totalSec, false);
                     }
 
+                    // Ciche podtrzymanie zegara AudioContext, gdyby iOS próbował go uśpić w trakcie odliczania
+                    if (audioCtx && audioCtx.state !== 'running' && state.isPlaying) {
+                        audioCtx.resume().catch(() => {});
+                    }
+
                     if (state.remainingSeconds <= 0) {
                         clearInterval(state.timerInterval);
                         state.timerInterval = null;
@@ -2603,7 +2773,7 @@
                 const file = e.target.files && e.target.files[0];
                 if (!file) return;
 
-                ensureAudioContext();
+                unlockAudioOnUserGesture(state.autoListen);
                 showToast('Przetwarzam i wyrównuję głośność pliku (do 60 s)...', 'info');
 
                 try {
@@ -2664,6 +2834,7 @@
                 }
                 if (state.isCalibrating) return;
 
+                unlockAudioOnUserGesture(true);
                 const wasListening = state.isListening;
                 if (state.isPlaying) stopSound(false, false);
                 if (wasListening) stopListeningLoopOnly();
@@ -2771,7 +2942,9 @@
 
             // --- MIKROFON I ADAPTACYJNY CZUJNIK SNU ---
             async function ensureMicrophone(forceReopen = false) {
-                ensureAudioContext();
+                updateIosAudioSessionMode(true);
+                await ensureHealthyAudioContext(false);
+
                 if (!forceReopen && micStream && analyser) {
                     const tracksActive = micStream.getAudioTracks().some(t => t.readyState === 'live');
                     if (tracksActive) {
@@ -2808,35 +2981,29 @@
 
                     let needRestartSound = false;
                     try {
-                        micSource = audioCtx.createMediaStreamSource(micStream);
+                        rebuildMicGraphForNewContext();
+                        if (!micSource) throw new Error('MicAttachFailed');
                     } catch (ctxErr) {
                         needRestartSound = state.isPlaying;
-                        cleanupAudioNodes();
-                        try { await audioCtx.close(); } catch (e) {}
-                        audioCtx = null;
-                        ensureAudioContext();
-                        micSource = audioCtx.createMediaStreamSource(micStream);
+                        await teardownAudioContextOnly();
+                        createFreshAudioContext();
+                        try { await audioCtx.resume(); } catch (e) {}
+                        rebuildMicGraphForNewContext();
                     }
 
-                    micGainNode = audioCtx.createGain();
-                    micGainNode.gain.value = state.micGain;
-
-                    analyser = audioCtx.createAnalyser();
-                    analyser.fftSize = state.ecoMode ? 1024 : 2048;
-                    analyser.smoothingTimeConstant = 0.55;
-
-                    micSource.connect(micGainNode);
-                    micGainNode.connect(analyser);
-                    freqData = new Uint8Array(analyser.frequencyBinCount);
+                    if (audioCtx.state !== 'running') {
+                        try { await audioCtx.resume(); } catch (e) {}
+                    }
 
                     if (needRestartSound) {
-                        startSound(state.isFadingOut ? state.timerMinutes : (state.remainingSeconds > 0 ? Math.ceil(state.remainingSeconds / 60) : 0));
+                        await startSound(state.isFadingOut ? state.timerMinutes : (state.remainingSeconds > 0 ? Math.ceil(state.remainingSeconds / 60) : 0), true);
                     } else if (wasKeepAlivePlaying) {
                         iosKeepAliveAudio.play().catch(() => {});
                     }
 
                     return true;
                 } catch (err) {
+                    updateIosAudioSessionMode(false);
                     if (wasKeepAlivePlaying) iosKeepAliveAudio.play().catch(() => {});
                     showToast(`Błąd mikrofonu (${err.name}): sprawdź uprawnienia Safari`, 'error');
                     return false;
@@ -2943,7 +3110,7 @@
             function listenLoop() {
                 if (!state.isListening || !analyser) return;
 
-                if (audioCtx && audioCtx.state === 'suspended') {
+                if (audioCtx && audioCtx.state !== 'running') {
                     audioCtx.resume().catch(() => {});
                 }
 
@@ -3037,6 +3204,7 @@
                     return;
                 }
 
+                unlockAudioOnUserGesture(true);
                 const wasListening = state.isListening;
                 if (state.isPlaying) stopSound(false, false);
                 if (wasListening) stopListeningLoopOnly();
@@ -3091,6 +3259,8 @@
 
             async function calibrateRoomNoise() {
                 if (state.isCalibrating || state.isRecordingCustomSound) return;
+
+                unlockAudioOnUserGesture(true);
                 const wasListening = state.isListening;
                 if (state.isPlaying) stopSound(false, false);
                 if (wasListening) stopListeningLoopOnly();
@@ -3131,6 +3301,8 @@
             }
 
             // --- ZDARZENIA UI ---
+            el.btnResetAudio.addEventListener('click', manualResetAudioEngine);
+
             el.btnEcoMode.addEventListener('click', () => {
                 state.ecoMode = !state.ecoMode;
                 applyEcoModeUI();
@@ -3145,8 +3317,12 @@
             });
 
             el.btnTogglePlay.addEventListener('click', () => {
-                if (state.isPlaying) stopSound(false, false);
-                else startSound();
+                if (state.isPlaying) {
+                    stopSound(false, false);
+                } else {
+                    unlockAudioOnUserGesture(state.autoListen);
+                    startSound();
+                }
             });
 
             el.volumeSlider.addEventListener('input', (e) => {
@@ -3154,6 +3330,7 @@
                 updateVolumeLabelUI();
                 saveSettings();
                 if (audioCtx && masterGain && state.isPlaying && !state.isFadingOut) {
+                    masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
                     masterGain.gain.setTargetAtTime(state.volume, audioCtx.currentTime, 0.08);
                 }
             });
@@ -3191,6 +3368,7 @@
                     applySettingsToUI();
                     saveSettings();
                     if (state.isPlaying) {
+                        unlockAudioOnUserGesture(state.autoListen);
                         if (state.isFadingOut && audioCtx && masterGain) {
                             state.isFadingOut = false;
                             const now = audioCtx.currentTime;
@@ -3233,6 +3411,7 @@
                 state.micAgc = e.target.checked;
                 saveSettings();
                 if (state.isListening) {
+                    unlockAudioOnUserGesture(true);
                     await ensureMicrophone(true);
                     showToast('Zaktualizowano tryb wzmocnienia mikrofonu.', 'info');
                 }
@@ -3254,6 +3433,7 @@
             el.toggleAutoListen.addEventListener('change', async (e) => {
                 state.autoListen = e.target.checked;
                 if (state.autoListen) {
+                    unlockAudioOnUserGesture(true);
                     const ok = await ensureMicrophone();
                     if (!ok) {
                         e.target.checked = false;
@@ -3273,8 +3453,12 @@
             });
 
             el.btnListenNow.addEventListener('click', () => {
-                if (state.isListening) stopListening();
-                else startListening();
+                if (state.isListening) {
+                    stopListening();
+                } else {
+                    unlockAudioOnUserGesture(true);
+                    startListening();
+                }
             });
 
             el.btnRecordProfile.addEventListener('click', recordBabyProfile);
@@ -3330,4 +3514,4 @@
         })();
     </script>
 </body>
-</html>
+    </html>
