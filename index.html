@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Szumiś">
     <meta name="mobile-web-app-capable" content="yes">
-    <title>Inteligentny Szumiś v4.3 Offline</title>
+    <title>Inteligentny Szumiś v4.4 HQ</title>
     <style>
         :root {
             --night: #060913;
@@ -269,6 +269,11 @@
             display: flex; align-items: center; justify-content: center; gap: 0.38rem;
         }
         .soft-btn.amber-txt { color: #fcd34d; }
+        .soft-btn.rec-active {
+            background: rgba(136, 19, 55, 0.55);
+            border-color: rgba(251, 113, 133, 0.75);
+            color: #fecdd3;
+        }
         .rec-dot { width: 0.5rem; height: 0.5rem; border-radius: 999px; background: var(--amber); }
         .rec-dot.recording { background: #f43f5e; }
 
@@ -578,11 +583,11 @@
                 <div style="min-width:0;">
                     <div class="title-row">
                         <h1 class="app-title truncate">Inteligentny Szumiś</h1>
-                        <span class="ver-badge mono">v4.3</span>
+                        <span class="ver-badge mono">v4.4 HQ</span>
                     </div>
                     <div class="status-row">
                         <span id="statusDot" class="status-dot"></span>
-                        <span id="statusLabel" class="status-text truncate">Gotowy (Auto-Fix Audio)</span>
+                        <span id="statusLabel" class="status-text truncate">Gotowy (48 kHz Studio HQ)</span>
                     </div>
                 </div>
             </div>
@@ -602,7 +607,7 @@
             </div>
         </header>
 
-        <!-- KARTA 1: Odtwarzacz, Rytmiczne Ciii, Własne Szumy i Głośność -->
+        <!-- KARTA 1: Odtwarzacz, Rytmiczne Ciii, Własne Szumy HQ i Głośność -->
         <section class="glass-card">
             <div class="hero-box">
                 <div class="bear-stage">
@@ -665,17 +670,17 @@
                 <span id="playBtnText">Włącz kojący szum</span>
             </button>
 
-            <!-- Dźwięki wbudowane (6 szt.) + własne szumy -->
+            <!-- Dźwięki wbudowane (6 szt.) + własne szumy 48 kHz -->
             <div>
                 <div class="sec-head">
-                    <span class="sec-title">Dźwięki usypiające (wyrównana głośność)</span>
-                    <span class="sec-tag">Auto-wyrównanie dB</span>
+                    <span class="sec-title">Dźwięki usypiające (jakość 48 kHz HQ)</span>
+                    <span class="sec-tag">Czysta normalizacja dB</span>
                 </div>
 
                 <div id="soundGrid" class="sound-grid"></div>
 
                 <div class="sub-panel">
-                    <div class="sub-panel-title">➕ Własny szum do 1 min (pętla + wyrównanie głośności)</div>
+                    <div class="sub-panel-title">➕ Własny szum HQ do 1 min (pełne pasmo bez ucinania końca)</div>
                     <div class="two-col">
                         <input id="fileSoundInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac" class="hidden">
                         <button id="btnUploadSound" type="button" class="soft-btn">
@@ -715,7 +720,7 @@
                                 <span id="preampVal" class="mono" style="color:#fcd34d; font-weight:700;">2.5x</span>
                             </div>
                             <input id="sliderPreamp" type="range" min="1.0" max="6.0" step="0.2" value="2.5">
-                            <p class="field-note">Podnieś do 3.5x–6.0x, gdy kładziesz iPhone'a dalej od łóżeczka. Limiter chroni głośnik przed przesterem.</p>
+                            <p class="field-note">Podnieś do 3.5x–6.0x, gdy kładziesz iPhone'a dalej od łóżeczka. Przezroczysty limiter HQ chroni przed przesterem bez zniekształceń.</p>
                         </div>
 
                         <div>
@@ -880,7 +885,7 @@
                     <label class="check-row">
                         <div>
                             <div style="font-size:0.72rem; font-weight:600;">Systemowe podbicie mikrofonu iOS (AGC)</div>
-                            <div class="field-note">Włącz, jeśli iPhone słabo zbiera bardzo ciche kwilenie z kilku metrów</div>
+                            <div class="field-note">Włącz dla dalekiego nasłuchu płaczu (podczas nagrywania własnych szumów AGC wyłącza się automatycznie dla czystej jakości)</div>
                         </div>
                         <input type="checkbox" id="toggleMicAgc">
                     </label>
@@ -900,7 +905,7 @@
 
             <div class="sub-panel" style="margin-top:0.2rem;">
                 <div class="sub-panel-title">💾 Kopia zapasowa i przenoszenie na drugi telefon</div>
-                <p class="field-note" style="margin-bottom:0.55rem;">Zapisuje lub przywraca wszystkie suwaki, nagrane próbki głosu dziecka oraz własne szumy.</p>
+                <p class="field-note" style="margin-bottom:0.55rem;">Zapisuje lub przywraca wszystkie suwaki, nagrane próbki głosu dziecka oraz własne szumy HQ.</p>
                 <div class="two-col">
                     <button id="btnExportBackup" type="button" class="soft-btn amber-txt">
                         <span>⬇️</span>
@@ -915,15 +920,15 @@
             </div>
         </section>
 
-        <!-- KARTA 5: Oszczędzanie baterii i Offline -->
+        <!-- KARTA 5: Jakość Studio HQ, Offline i oszczędzanie baterii -->
         <details class="glass-card fold" style="padding:1rem;">
             <summary style="color:#6ee7b7;">
-                <span>🔋 Stabilny dźwięk iOS, Offline i oszczędzanie baterii</span>
+                <span>🎧 Jakość 48 kHz Studio HQ, Offline i bateria</span>
                 <svg class="chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
             </summary>
             <ul class="tips-list">
-                <li><strong>Auto-naprawa dźwięku (v4.3):</strong> Aplikacja sama wykrywa zawieszony przez iOS zegar audio („interrupted” / uśpiona karta) i automatycznie restartuje tor dźwiękowy. W razie potrzeby kliknij ikonę <strong>🔄</strong> na górnym pasku.</li>
-                <li><strong>100% Offline w Trybie samolotowym:</strong> Po włączeniu szumu możesz włączyć Tryb samolotowy i zablokować ekran bocznym przyciskiem iPhone'a.</li>
+                <li><strong>Czysty dźwięk 48 kHz (v4.4 HQ):</strong> Nagrania z mikrofonu działają na dedykowanym wątku <em>AudioWorklet</em> w pełnym paśmie bez downsamplingu, bez zniekształceń szczytów i bez ucinania końcówki nagrania.</li>
+                <li><strong>Auto-naprawa dźwięku iOS:</strong> Aplikacja sama wykrywa zawieszony przez iOS zegar audio i automatycznie restartuje tor dźwiękowy (lub ręcznie przez przycisk <strong>🔄</strong>).</li>
                 <li><strong>Bezpieczna odległość:</strong> Połóż telefon minimum <strong>1,5–2 metry</strong> od łóżeczka dziecka.</li>
             </ul>
         </details>
@@ -932,12 +937,11 @@
 
     <script>
         /**
-         * INTELIGENTNY SZUMIŚ v4.3 Offline (Self-Healing iOS Audio Engine)
-         * - Pełna obsługa stanu 'interrupted' w iOS Safari + 1-próbkowy impuls odblokowujący na geście dotyku
-         * - Watchdog zegara audioCtx.currentTime (automatyczna przebudowa Zombie AudioContext bez restartu Safari)
-         * - Dynamiczny routing sesji iOS: 'playback' dla czystego grania przez dolny głośnik (omija wyciszenie),
-         *   'play-and-record' wyłącznie gdy mikrofon faktycznie pracuje lub czuwa w auto-nasłuchu
-         * - Przycisk 🔄 ręcznego restartu silnika audio w nagłówku
+         * INTELIGENTNY SZUMIŚ v4.4 HQ (Studio 48 kHz Audio + AudioWorklet Recorder + Self-Healing iOS)
+         * - Pełna natywna częstotliwość próbkowania 44.1 / 48 kHz z TPDF Ditheringiem (zero downsamplingu i aliasingu)
+         * - Ciągły matematycznie limiter C1 (1:1 liniowy do 0.82, gładka saturacja bez uskoków powyżej 0.82)
+         * - Rejestracja własnych szumów przez AudioWorklet na dedykowanym wątku audio czasu rzeczywistego (zero dropów UI)
+         * - Pełne zachowanie końcówki nagrania: brak wycinania pauz, krótki crossfade 0.20 s i mikro-filtr dotyku 35 ms
          */
         (() => {
             if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
@@ -962,6 +966,31 @@
 
             const IDB_NAME = 'szumis_custom_sounds_db';
             const IDB_STORE = 'sounds';
+
+            // Kod AudioWorklet uruchamiany w osobnym wątku czasu rzeczywistego (brak trzasków i gubienia buforów)
+            const RECORDER_WORKLET_CODE = `
+                class SzumisRecorderProcessor extends AudioWorkletProcessor {
+                    constructor() {
+                        super();
+                        this.active = true;
+                        this.port.onmessage = (e) => {
+                            if (e.data === 'stop') {
+                                this.active = false;
+                                this.port.postMessage({ done: true });
+                            }
+                        };
+                    }
+                    process(inputs) {
+                        if (!this.active) return false;
+                        const input = inputs[0];
+                        if (input && input[0] && input[0].length > 0) {
+                            this.port.postMessage(new Float32Array(input[0]));
+                        }
+                        return true;
+                    }
+                }
+                registerProcessor('szumis-recorder-processor', SzumisRecorderProcessor);
+            `;
 
             const BUILTIN_SOUNDS = [
                 { id: 'pink', name: 'Szum różowy', desc: 'Łagodny, kojący', icon: '🌸' },
@@ -1103,6 +1132,7 @@
             };
 
             let audioCtx = null;
+            const workletLoadedSet = new WeakSet();
             let soundBalanceNode = null;
             let masterGain = null;
             let preampNode = null;
@@ -1114,19 +1144,39 @@
             let playbackWatchdogId = null;
 
             let micStream = null;
+            let micStreamIsRawStudio = false;
             let micSource = null;
             let micGainNode = null;
             let analyser = null;
             let freqData = null;
             let listenTimeoutId = null;
 
-            let customRecorderProcessor = null;
-            let customRecChunks = [];
             let customRecStopFn = null;
 
             let wakeLock = null;
             let nightClockInterval = null;
             let renameCallback = null;
+
+            // --- GŁADKI MATEMATYCZNIE LIMITER C1 (ZERO USKOKÓW I ARTEFAKTÓW) ---
+            // Do progu |x| <= threshold (0.82) sygnał jest nietknięty (1:1).
+            // Powyżej progu przechodzi z ciągłą pochodną f'(threshold)=1.0 w miękką saturację do ceiling (0.98).
+            function smoothSoftLimit(x, threshold = 0.82, ceiling = 0.98) {
+                const ax = Math.abs(x);
+                if (ax <= threshold) return x;
+                const headroom = ceiling - threshold;
+                const sign = x < 0 ? -1 : 1;
+                return sign * (threshold + headroom * Math.tanh((ax - threshold) / headroom));
+            }
+
+            function makeTransparentLimiterCurve() {
+                const n = 4096;
+                const curve = new Float32Array(n);
+                for (let i = 0; i < n; i++) {
+                    const x = (i * 2) / (n - 1) - 1;
+                    curve[i] = smoothSoftLimit(x, 0.85, 0.99);
+                }
+                return curve;
+            }
 
             // --- DYNAMICZNA SESJA AUDIO iOS + CICHY KEEP-ALIVE ---
             const iosKeepAliveAudio = (() => {
@@ -1157,9 +1207,6 @@
                 return audio;
             })();
 
-            // Inteligentny wybór trybu sesji:
-            // - 'playback' gdy mikrofon nie jest potrzebny (gwarantuje główny dolny głośnik i omija przełącznik wyciszenia iPhone'a)
-            // - 'play-and-record' gdy mikrofon aktywnie słucha lub czeka w auto-nasłuchu
             function updateIosAudioSessionMode(forceRecord = false) {
                 if (!('audioSession' in navigator)) return;
                 const hasLiveMic = !!(micStream && micStream.getAudioTracks().some(t => t.readyState === 'live'));
@@ -1206,10 +1253,9 @@
                 }
             }
 
-            // --- SAMONAPRAWIAJĄCY SIĘ SILNIK WEB AUDIO (SELF-HEALING iOS) ---
+            // --- SAMONAPRAWIAJĄCY SIĘ SILNIK WEB AUDIO ---
             function createFreshAudioContext() {
                 const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-                // Bez latencyHint:'playback' — domyślny kontekst zapobiega zamrażaniu wyjścia po uśpieniu w iOS Safari
                 audioCtx = new AudioContextClass();
                 builtinBufferCache = {};
                 state.customSounds.forEach(cs => { cs.audioBuffer = null; });
@@ -1217,14 +1263,28 @@
                 audioCtx.addEventListener('statechange', () => {
                     if (!audioCtx) return;
                     const shouldBeRunning = state.isPlaying || state.isListening || state.isCalibrating || state.isRecordingCustomSound;
-                    // Obsługa zarówno 'suspended', jak i specyficznego dla Apple stanu 'interrupted'
                     if (shouldBeRunning && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) {
                         audioCtx.resume().catch(() => {});
                     }
                 });
             }
 
-            // Synchroniczne wybudzenie wywoływane bezpośrednio wewnątrz kliknięcia użytkownika (wymóg WebKit)
+            async function ensureRecorderWorkletLoaded() {
+                if (!audioCtx || !audioCtx.audioWorklet) return false;
+                if (workletLoadedSet.has(audioCtx)) return true;
+                let blobUrl = null;
+                try {
+                    blobUrl = URL.createObjectURL(new Blob([RECORDER_WORKLET_CODE], { type: 'application/javascript' }));
+                    await audioCtx.audioWorklet.addModule(blobUrl);
+                    workletLoadedSet.add(audioCtx);
+                    return true;
+                } catch (err) {
+                    return false;
+                } finally {
+                    if (blobUrl) URL.revokeObjectURL(blobUrl);
+                }
+            }
+
             function unlockAudioOnUserGesture(forceRecord = false) {
                 updateIosAudioSessionMode(forceRecord);
                 if (!audioCtx || audioCtx.state === 'closed') {
@@ -1233,7 +1293,6 @@
                 if (audioCtx.state !== 'running') {
                     try { audioCtx.resume().catch(() => {}); } catch (e) {}
                 }
-                // 1-próbkowy niesłyszalny impuls sprzętowy zdejmujący blokadę wyjścia CoreAudio na iOS
                 try {
                     const silentBuf = audioCtx.createBuffer(1, 1, 22050);
                     const src = audioCtx.createBufferSource();
@@ -1243,7 +1302,6 @@
                 } catch (e) {}
             }
 
-            // Sprawdza czy zegar AudioContext faktycznie tyka; jeśli wisi (Zombie Context), przebudowuje tor audio
             async function ensureHealthyAudioContext(forceRebuild = false) {
                 if (forceRebuild || !audioCtx || audioCtx.state === 'closed') {
                     await teardownAudioContextOnly();
@@ -1259,22 +1317,19 @@
                     } catch (e) {}
                 }
 
-                // Test ruchu zegara sprzętowego (80 ms)
                 const t0 = audioCtx.currentTime;
                 await new Promise(r => setTimeout(r, 80));
                 const t1 = audioCtx.currentTime;
 
                 if (audioCtx.state !== 'running' || t1 <= t0) {
-                    // Kontekst zawieszony przez iOS — pełna przebudowa bez ubijania Safari
                     await teardownAudioContextOnly();
                     createFreshAudioContext();
                     try { await audioCtx.resume(); } catch (e) {}
 
-                    // Jeśli mikrofon był podpięty do starego kontekstu, podepnij go ponownie
                     if (micStream && micStream.getAudioTracks().some(t => t.readyState === 'live')) {
                         rebuildMicGraphForNewContext();
                     }
-                    return true; // Zwraca informację, że wykonano auto-reset
+                    return true;
                 }
                 return false;
             }
@@ -1305,7 +1360,6 @@
                 } catch (e) {}
             }
 
-            // Ręczny przycisk 🔄 Reset Audio w nagłówku (gdy iOS po rozmowie telefonicznej wyciszy kartę)
             async function manualResetAudioEngine() {
                 unlockAudioOnUserGesture(state.isListening || state.autoListen);
                 const wasPlaying = state.isPlaying;
@@ -1358,8 +1412,8 @@
 
                 navigator.mediaSession.metadata = new MediaMetadata({
                     title: statusTitle,
-                    artist: 'Inteligentny Szumiś v4.3',
-                    album: state.autoListen ? 'Auto-nasłuch włączony' : 'Tryb Offline'
+                    artist: 'Inteligentny Szumiś v4.4 HQ',
+                    album: state.autoListen ? 'Auto-nasłuch włączony' : 'Tryb Offline HQ'
                 });
                 navigator.mediaSession.playbackState = 'playing';
 
@@ -1383,7 +1437,7 @@
                 setTimeout(() => {
                     toast.style.opacity = '0';
                     setTimeout(() => toast.remove(), 300);
-                }, 3200);
+                }, 3400);
             }
 
             function openRenameModal(title, currentName, onSave) {
@@ -1469,7 +1523,6 @@
                 }
             }
 
-            // Automatyczne sprawdzanie i leczenie toru audio po powrocie na kartę Safari
             document.addEventListener('visibilitychange', async () => {
                 if (document.visibilityState === 'hidden') {
                     document.body.classList.add('gpu-sleep');
@@ -1493,14 +1546,13 @@
                 }
             });
 
-            // Globalny jednorazowy odblokowywacz na dotyk, gdyby iOS uśpił kontekst w tle
             document.addEventListener('touchstart', () => {
                 if (audioCtx && audioCtx.state !== 'running' && (state.isPlaying || state.isListening)) {
                     audioCtx.resume().catch(() => {});
                 }
             }, { passive: true });
 
-            // --- INDEXEDDB DLA WŁASNYCH SZUMÓW ---
+            // --- INDEXEDDB DLA WŁASNYCH SZUMÓW HQ ---
             function openSoundsDB() {
                 return new Promise((resolve, reject) => {
                     const req = indexedDB.open(IDB_NAME, 1);
@@ -1578,18 +1630,20 @@
                 if (!audioCtx || audioCtx.state === 'closed') createFreshAudioContext();
                 const float32 = new Float32Array(pcmInt16.length);
                 for (let i = 0; i < pcmInt16.length; i++) {
-                    float32[i] = pcmInt16[i] / 32768;
+                    float32[i] = pcmInt16[i] / 32768.0;
                 }
                 const buf = audioCtx.createBuffer(1, float32.length, sampleRate);
                 buf.copyToChannel(float32, 0);
                 return buf;
             }
 
-            function float32ToInt16(float32) {
+            // Konwersja Float32 -> Int16 z subtelnym TPDF Ditheringiem (eliminuje zniekształcenia kwantyzacji w cichym tle)
+            function float32ToInt16HQ(float32) {
                 const int16 = new Int16Array(float32.length);
                 for (let i = 0; i < float32.length; i++) {
-                    const s = Math.max(-1, Math.min(1, float32[i]));
-                    int16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                    const dither = (Math.random() - Math.random()) / 32768.0;
+                    const s = Math.max(-1, Math.min(1, float32[i] + dither));
+                    int16[i] = Math.round(s < 0 ? s * 32768 : s * 32767);
                 }
                 return int16;
             }
@@ -1618,7 +1672,7 @@
                 try {
                     const payload = {
                         app: 'inteligentny_szumis',
-                        version: '4.3',
+                        version: '4.4',
                         exportedAt: new Date().toISOString(),
                         settings: JSON.parse(localStorage.getItem(STORAGE_KEY_SETTINGS) || '{}'),
                         voiceSamples: state.voiceSamples.map(s => ({
@@ -1714,7 +1768,7 @@
                 }
             });
 
-            // --- WYRÓWNANIE GŁOŚNOŚCI I PĘTLA DO 60 SEKUND ---
+            // --- CZYSTA NORMALIZACJA STUDIO HQ (48 kHz, ZERO DOWNSAMPLINGU, ZERO UCINANIA KOŃCA) ---
             function computePerceptualGatedRms(samples, sampleRate) {
                 const n = samples.length;
                 if (n === 0) return 0.001;
@@ -1758,38 +1812,43 @@
                 return Math.max(0.0005, Math.sqrt(meanSq));
             }
 
-            function processAndNormalizeCustomSamples(rawMono, sampleRate, trimTapMs = 0) {
+            function processAndNormalizeCustomSamplesHQ(rawMono, sampleRate, isMicRecording = false) {
                 let startIdx = 0;
                 let endIdx = rawMono.length;
 
-                if (trimTapMs > 0) {
-                    const trimSamples = Math.floor((trimTapMs / 1000) * sampleRate);
-                    if (endIdx - startIdx > sampleRate * 2.2) {
-                        startIdx += trimSamples;
-                        endIdx -= trimSamples;
+                if (isMicRecording) {
+                    // Mikro-przycięcie 45 ms na starcie i 35 ms na samym końcu eliminuje stuknięcie w ekran,
+                    // ale NIE wycina celowych pauz ani końcówki nagrania!
+                    const trimStart = Math.floor(0.045 * sampleRate);
+                    const trimEnd = Math.floor(0.035 * sampleRate);
+                    if (endIdx - startIdx > sampleRate * 1.5) {
+                        startIdx += trimStart;
+                        endIdx -= trimEnd;
                     }
+                } else {
+                    // Dla plików audio usuwamy wyłącznie absolutne cyfrowe zero na brzegach (< 0.00008)
+                    const zeroThresh = 0.00008;
+                    while (startIdx < endIdx - sampleRate && Math.abs(rawMono[startIdx]) < zeroThresh) startIdx++;
+                    while (endIdx > startIdx + sampleRate && Math.abs(rawMono[endIdx - 1]) < zeroThresh) endIdx--;
                 }
 
-                const silenceThresh = 0.003;
-                while (startIdx < endIdx - sampleRate && Math.abs(rawMono[startIdx]) < silenceThresh) startIdx++;
-                while (endIdx > startIdx + sampleRate && Math.abs(rawMono[endIdx - 1]) < silenceThresh) endIdx--;
-
-                const maxSamples = Math.floor(sampleRate * (MAX_CUSTOM_SOUND_SEC + 1.5));
+                // Limit do pełnych 60 s (+ 0.22 s na zakładkę pętli) w PEŁNEJ natywnej częstotliwości (44.1 / 48 kHz)
+                const maxSamples = Math.floor(sampleRate * (MAX_CUSTOM_SOUND_SEC + 0.25));
                 if (endIdx - startIdx > maxSamples) endIdx = startIdx + maxSamples;
 
-                let working = rawMono.slice(startIdx, endIdx);
+                const working = rawMono.slice(startIdx, endIdx);
 
-                let outRate = sampleRate;
-                if (sampleRate > 28000) {
-                    const halfLen = Math.floor(working.length / 2);
-                    const down = new Float32Array(halfLen);
-                    for (let i = 0; i < halfLen; i++) down[i] = 0.5 * (working[i * 2] + working[i * 2 + 1]);
-                    working = down;
-                    outRate = Math.floor(sampleRate / 2);
+                // Usunięcie składowej stałej (DC offset) z mikrofonu, żeby zapobiec kliknięciom
+                let dcSum = 0;
+                for (let i = 0; i < working.length; i++) dcSum += working[i];
+                const dcOffset = dcSum / Math.max(1, working.length);
+                if (Math.abs(dcOffset) > 0.00005) {
+                    for (let i = 0; i < working.length; i++) working[i] -= dcOffset;
                 }
 
-                const fadeSec = Math.min(1.4, Math.max(0.25, (working.length / outRate) * 0.15));
-                const fadeLen = Math.floor(fadeSec * outRate);
+                // Krótki, niezauważalny crossfade 0.20 s (200 ms) zamiast dawnych 1.4 s — zachowuje całą końcówkę!
+                const fadeSec = Math.min(0.20, Math.max(0.05, (working.length / sampleRate) * 0.04));
+                const fadeLen = Math.floor(fadeSec * sampleRate);
                 const loopLen = working.length - fadeLen;
                 const looped = new Float32Array(loopLen);
 
@@ -1802,19 +1861,28 @@
                     }
                 }
 
-                const measuredRms = computePerceptualGatedRms(looped, outRate);
-                const gain = Math.min(18.0, Math.max(0.1, TARGET_RMS / measuredRms));
+                // Pomiar głośności i szczytu przed wzmocnieniem
+                const measuredRms = computePerceptualGatedRms(looped, sampleRate);
+                let rawPeak = 0.0001;
+                for (let i = 0; i < looped.length; i++) {
+                    const a = Math.abs(looped[i]);
+                    if (a > rawPeak) rawPeak = a;
+                }
+
+                // Ograniczamy maksymalne wejście w soft-knee do +2.5 dB ponad 0.98, żeby dynamiczne nagrania brzmiały krystalicznie czysto
+                const rmsGain = TARGET_RMS / measuredRms;
+                const peakSafeMaxGain = 1.32 / rawPeak;
+                const gain = Math.min(14.0, Math.max(0.1, Math.min(rmsGain, peakSafeMaxGain)));
                 const dbAdjust = 20 * Math.log10(gain);
 
                 for (let i = 0; i < looped.length; i++) {
-                    const v = looped[i] * gain;
-                    looped[i] = Math.abs(v) > 0.85 ? Math.tanh(v) * 0.96 : v;
+                    looped[i] = smoothSoftLimit(looped[i] * gain, 0.82, 0.98);
                 }
 
                 return {
                     samples: looped,
-                    sampleRate: outRate,
-                    duration: looped.length / outRate,
+                    sampleRate: sampleRate,
+                    duration: looped.length / sampleRate,
                     dbAdjust
                 };
             }
@@ -2002,12 +2070,13 @@
                 const customHtml = state.customSounds.map(cs => {
                     const active = state.selectedSound === cs.id;
                     const sign = cs.dbAdjust >= 0 ? '+' : '';
-                    const badge = `Wyrównano ${sign}${cs.dbAdjust.toFixed(1)} dB`;
+                    const srKhz = cs.sampleRate ? `${(cs.sampleRate / 1000).toFixed(cs.sampleRate % 1000 === 0 ? 0 : 1)} kHz` : '';
+                    const badge = `${srKhz ? srKhz + ' • ' : ''}Wyrównano ${sign}${cs.dbAdjust.toFixed(1)} dB`;
                     return `
                         <div data-sound="${cs.id}" class="sound-card span-2 ${active ? 'active' : ''}">
                             <div style="min-width:0; flex:1;">
                                 <div class="sc-name truncate">🎵 ${escapeHtml(cs.name)}</div>
-                                <div class="sc-custom-meta">Pętla ${Math.round(cs.duration)} s • ${badge}</div>
+                                <div class="sc-custom-meta">Pętla ${cs.duration.toFixed(1)} s • ${badge}</div>
                             </div>
                             <div class="mini-actions">
                                 <button type="button" data-rename-sound="${cs.id}" class="icon-btn" title="Zmień nazwę">✏️</button>
@@ -2205,17 +2274,19 @@
 
                 if (state.isCalibrating || state.isRecordingCustomSound) {
                     el.statusDot.className = 'status-dot amber';
-                    el.statusLabel.textContent = state.isRecordingCustomSound ? 'Nagrywam własny szum...' : 'Próbkowanie mikrofonu...';
-                    el.heroSubTitle.textContent = 'Trwa rejestracja dźwięku z mikrofonu...';
+                    el.statusLabel.textContent = state.isRecordingCustomSound ? 'Nagrywam własny szum HQ...' : 'Próbkowanie mikrofonu...';
+                    el.heroSubTitle.textContent = state.isRecordingCustomSound
+                        ? 'Nagrywanie 48 kHz bez straty końcówki — kliknij Stop, aby zapisać'
+                        : 'Trwa rejestracja dźwięku z mikrofonu...';
                     el.nightStatusText.textContent = 'Kalibracja w toku...';
                 } else if (state.isPlaying) {
                     el.ambientGlow.classList.add('playing');
                     el.zzzGroup.classList.remove('hidden');
                     el.statusDot.className = 'status-dot amber animate-soft-pulse';
-                    el.statusLabel.textContent = state.isFadingOut ? 'Spokojne wyciszanie (5 min)...' : 'Odtwarzam kojący szum';
+                    el.statusLabel.textContent = state.isFadingOut ? 'Spokojne wyciszanie (5 min)...' : 'Odtwarzam kojący szum (HQ)';
                     el.heroSubTitle.textContent = state.isFadingOut
                         ? 'Głośność łagodnie opada do zera, chroniąc płytki sen'
-                        : (state.autoListen ? 'Po wyciszeniu automatycznie włączy się czujnik snu' : 'Równomierny dźwięk w trybie 100% Offline');
+                        : (state.autoListen ? 'Po wyciszeniu automatycznie włączy się czujnik snu' : 'Czysty dźwięk 48 kHz w trybie 100% Offline');
                     el.nightStatusText.textContent = state.isFadingOut ? 'Spokojne wyciszanie szumu...' : `Odtwarzam: ${getSoundDisplayName(state.selectedSound)}`;
                 } else if (state.isListening) {
                     el.ambientGlow.classList.add('listening');
@@ -2226,7 +2297,7 @@
                     el.nightStatusText.textContent = 'Czujnik snu aktywny — nasłuchuję dziecka';
                 } else {
                     el.statusDot.className = 'status-dot';
-                    el.statusLabel.textContent = 'Gotowy (100% Offline)';
+                    el.statusLabel.textContent = 'Gotowy (48 kHz Studio HQ)';
                     el.heroSubTitle.textContent = 'Wybierz dźwięk i otul maluszka spokojnym szumem';
                     el.nightStatusText.textContent = 'Tryb nocny (czuwanie)';
                 }
@@ -2287,17 +2358,7 @@
                 `).join('');
             }
 
-            // --- TOR AUDIO + SYNTEZATOR RYTMICZNEGO „CIII... CIII...” ---
-            function makeSoftClipCurve() {
-                const n = 1024;
-                const curve = new Float32Array(n);
-                for (let i = 0; i < n; i++) {
-                    const x = (i * 2) / n - 1;
-                    curve[i] = Math.tanh(x * 1.15) / Math.tanh(1.15);
-                }
-                return curve;
-            }
-
+            // --- TOR AUDIO + SYNTEZATOR RYTMICZNEGO „CIII... CIII...” HQ ---
             function applyBandpassFormant(input, sr, centerHz, q) {
                 const out = new Float32Array(input.length);
                 const w0 = (2 * Math.PI * centerHz) / sr;
@@ -2365,7 +2426,7 @@
                     const g = (TARGET_RMS * 1.05) / rms;
                     const shushBuf = audioCtx.createBuffer(1, len, sr);
                     const out = shushBuf.getChannelData(0);
-                    for (let i = 0; i < len; i++) out[i] = Math.tanh(raw[i] * g);
+                    for (let i = 0; i < len; i++) out[i] = smoothSoftLimit(raw[i] * g, 0.82, 0.98);
 
                     builtinBufferCache[type] = shushBuf;
                     return shushBuf;
@@ -2438,7 +2499,7 @@
                         const t = i / fadeN;
                         sample = raw[i] * Math.sin(t * Math.PI * 0.5) + raw[loopLen + i] * Math.cos(t * Math.PI * 0.5);
                     }
-                    out[i] = Math.tanh(sample * g);
+                    out[i] = smoothSoftLimit(sample * g, 0.82, 0.98);
                 }
 
                 builtinBufferCache[type] = loopBuf;
@@ -2468,8 +2529,6 @@
                 soundBalanceNode.gain.value = state.soundBalances[state.selectedSound] ?? 1.0;
 
                 masterGain = audioCtx.createGain();
-                // Bezpieczne narastanie: zaczynamy od 15% docelowej głośności i płynnie dociągamy w 1.5 s
-                // (nawet przy chwilowym przycięciu zegara iOS dźwięk jest słyszalny od pierwszej chwili)
                 const initialGain = Math.max(0.02, state.volume * 0.15);
                 masterGain.gain.setValueAtTime(initialGain, now);
                 masterGain.gain.linearRampToValueAtTime(state.volume, now + 1.5);
@@ -2481,18 +2540,20 @@
                 speakerEqNode.type = 'peaking';
                 speakerEqNode.frequency.value = 340;
                 speakerEqNode.Q.value = 0.75;
-                speakerEqNode.gain.value = state.speakerBoost ? 5.5 : 0.0;
+                speakerEqNode.gain.value = state.speakerBoost ? 5.0 : 0.0;
 
+                // Czysty, muzyczny kompresor szczytów
                 compressorNode = audioCtx.createDynamicsCompressor();
-                compressorNode.threshold.value = -3.5;
-                compressorNode.knee.value = 8.0;
-                compressorNode.ratio.value = 14.0;
-                compressorNode.attack.value = 0.003;
-                compressorNode.release.value = 0.15;
+                compressorNode.threshold.value = -2.5;
+                compressorNode.knee.value = 6.0;
+                compressorNode.ratio.value = 12.0;
+                compressorNode.attack.value = 0.004;
+                compressorNode.release.value = 0.16;
 
+                // W 100% przezroczysty poniżej 0.85 limiter bezpieczeństwa z oversamplingiem 2x (zero zniekształceń harmonicznych)
                 clipperNode = audioCtx.createWaveShaper();
-                clipperNode.curve = makeSoftClipCurve();
-                clipperNode.oversample = 'none';
+                clipperNode.curve = makeTransparentLimiterCurve();
+                clipperNode.oversample = '2x';
 
                 soundBalanceNode.connect(masterGain);
                 masterGain.connect(preampNode);
@@ -2623,8 +2684,6 @@
                 startTimer(mins);
                 updateStatusUI();
 
-                // WATCHDOG: Po 180 ms sprawdzamy, czy zegar sprzętowy ruszył.
-                // Jeśli iOS zawiesił stary kontekst (brak dźwięku), automatycznie przebudowujemy cały tor!
                 if (!isRetry) {
                     const checkTime0 = audioCtx.currentTime;
                     playbackWatchdogId = setTimeout(async () => {
@@ -2744,7 +2803,6 @@
                         updateRingProgress(state.remainingSeconds / totalSec, false);
                     }
 
-                    // Ciche podtrzymanie zegara AudioContext, gdyby iOS próbował go uśpić w trakcie odliczania
                     if (audioCtx && audioCtx.state !== 'running' && state.isPlaying) {
                         audioCtx.resume().catch(() => {});
                     }
@@ -2763,7 +2821,7 @@
                 el.timerDisplay.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
             }
 
-            // --- WGRYWANIE I NAGRYWANIE WŁASNEGO SZUMU (DO 60 SEKUND) ---
+            // --- WGRYWANIE I NAGRYWANIE WŁASNEGO SZUMU HQ (48 kHz + AUDIOWORKLET) ---
             el.btnUploadSound.addEventListener('click', () => {
                 el.fileSoundInput.value = '';
                 el.fileSoundInput.click();
@@ -2774,7 +2832,7 @@
                 if (!file) return;
 
                 unlockAudioOnUserGesture(state.autoListen);
-                showToast('Przetwarzam i wyrównuję głośność pliku (do 60 s)...', 'info');
+                showToast('Przetwarzam plik w pełnej jakości 48 kHz HQ...', 'info');
 
                 try {
                     const arrayBuf = await file.arrayBuffer();
@@ -2784,7 +2842,7 @@
                         return;
                     }
 
-                    const maxReadLen = Math.min(decoded.length, Math.floor(decoded.sampleRate * (MAX_CUSTOM_SOUND_SEC + 2)));
+                    const maxReadLen = Math.min(decoded.length, Math.floor(decoded.sampleRate * (MAX_CUSTOM_SOUND_SEC + 0.5)));
                     const mono = new Float32Array(maxReadLen);
                     const chCount = decoded.numberOfChannels;
                     for (let c = 0; c < chCount; c++) {
@@ -2792,8 +2850,8 @@
                         for (let i = 0; i < maxReadLen; i++) mono[i] += chData[i] / chCount;
                     }
 
-                    const norm = processAndNormalizeCustomSamples(mono, decoded.sampleRate, 0);
-                    const pcmInt16 = float32ToInt16(norm.samples);
+                    const norm = processAndNormalizeCustomSamplesHQ(mono, decoded.sampleRate, false);
+                    const pcmInt16 = float32ToInt16HQ(norm.samples);
                     const cleanName = file.name.replace(/\.[^/.]+$/, '').slice(0, 26) || 'Własny szum';
                     const id = 'custom_' + Date.now();
 
@@ -2819,7 +2877,7 @@
                     el.activeSoundBadge.textContent = cleanName;
 
                     const sign = norm.dbAdjust >= 0 ? '+' : '';
-                    showToast(`Dodano „${cleanName}” (${Math.round(norm.duration)} s, ${sign}${norm.dbAdjust.toFixed(1)} dB)`, 'success');
+                    showToast(`Dodano HQ „${cleanName}” (${norm.duration.toFixed(1)} s, ${sign}${norm.dbAdjust.toFixed(1)} dB)`, 'success');
 
                     if (state.isPlaying) startSound(state.timerMinutes);
                 } catch (err) {
@@ -2839,58 +2897,113 @@
                 if (state.isPlaying) stopSound(false, false);
                 if (wasListening) stopListeningLoopOnly();
 
-                const ok = await ensureMicrophone();
+                // Wymuszamy czysty, studyjny strumień mikrofonu (bez AGC i redukcji szumów, które dodawały wodniste artefakty)
+                const needReopenForRawStudio = state.micAgc || !micStreamIsRawStudio;
+                const ok = await ensureMicrophone(needReopenForRawStudio, true);
                 if (!ok) return;
 
                 state.isRecordingCustomSound = true;
-                customRecChunks = [];
+                const recChunks = [];
                 syncIosBackgroundSession(true);
                 updateStatusUI();
 
+                el.btnRecordSound.classList.add('rec-active');
                 el.recSoundDot.classList.add('recording');
+                el.btnRecordSoundText.textContent = 'Stop (0s / 60s)';
+
                 const startTime = performance.now();
                 const maxMs = MAX_CUSTOM_SOUND_SEC * 1000;
 
-                customRecorderProcessor = audioCtx.createScriptProcessor(4096, 1, 1);
+                let recorderNode = null;
                 const silentSink = audioCtx.createGain();
                 silentSink.gain.value = 0;
 
-                customRecorderProcessor.onaudioprocess = (ev) => {
-                    if (!state.isRecordingCustomSound) return;
-                    const input = ev.inputBuffer.getChannelData(0);
-                    customRecChunks.push(new Float32Array(input));
-                };
+                const hasWorklet = await ensureRecorderWorkletLoaded();
+                let useWorklet = false;
 
-                micSource.connect(customRecorderProcessor);
-                customRecorderProcessor.connect(silentSink);
+                if (hasWorklet && window.AudioWorkletNode) {
+                    try {
+                        recorderNode = new AudioWorkletNode(audioCtx, 'szumis-recorder-processor');
+                        recorderNode.port.onmessage = (ev) => {
+                            if (ev.data instanceof Float32Array) {
+                                recChunks.push(ev.data);
+                            }
+                        };
+                        useWorklet = true;
+                    } catch (e) {
+                        useWorklet = false;
+                    }
+                }
+
+                // Awaryjny fallback o małym buforze 1024 (21 ms zamiast 85 ms) tylko dla starszych przeglądarek bez AudioWorklet
+                if (!useWorklet) {
+                    recorderNode = audioCtx.createScriptProcessor(1024, 1, 1);
+                    recorderNode.onaudioprocess = (ev) => {
+                        if (!state.isRecordingCustomSound) return;
+                        recChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+                    };
+                }
+
+                micSource.connect(recorderNode);
+                recorderNode.connect(silentSink);
                 silentSink.connect(audioCtx.destination);
 
+                let lastDisplayedSec = 0;
                 const uiTimer = setInterval(() => {
-                    const sec = Math.floor((performance.now() - startTime) / 1000);
-                    el.btnRecordSoundText.textContent = `Stop (${sec}s / 60s)`;
-                    if (performance.now() - startTime >= maxMs) finishRecording();
-                }, 300);
+                    const elapsed = performance.now() - startTime;
+                    const sec = Math.floor(elapsed / 1000);
+                    if (sec !== lastDisplayedSec) {
+                        lastDisplayedSec = sec;
+                        el.btnRecordSoundText.textContent = `Stop (${sec}s / 60s)`;
+                    }
+                    if (elapsed >= maxMs) finishRecording();
+                }, 200);
 
+                let finishing = false;
                 const finishRecording = async () => {
-                    if (!state.isRecordingCustomSound) return;
-                    state.isRecordingCustomSound = false;
+                    if (finishing || !state.isRecordingCustomSound) return;
+                    finishing = true;
                     customRecStopFn = null;
                     clearInterval(uiTimer);
 
-                    try { micSource.disconnect(customRecorderProcessor); } catch (e) {}
-                    try { customRecorderProcessor.disconnect(); } catch (e) {}
-                    try { silentSink.disconnect(); } catch (e) {}
-                    customRecorderProcessor = null;
+                    // Zgrywamy ostatnie ramki z wątku audio, żeby nie urwać końcówki nagrania
+                    if (useWorklet && recorderNode) {
+                        await new Promise((resolve) => {
+                            const prevHandler = recorderNode.port.onmessage;
+                            const safetyTimer = setTimeout(resolve, 60);
+                            recorderNode.port.onmessage = (ev) => {
+                                if (ev.data instanceof Float32Array) {
+                                    recChunks.push(ev.data);
+                                } else if (ev.data && ev.data.done) {
+                                    clearTimeout(safetyTimer);
+                                    resolve();
+                                } else if (prevHandler) {
+                                    prevHandler(ev);
+                                }
+                            };
+                            try { recorderNode.port.postMessage('stop'); } catch (e) { resolve(); }
+                        });
+                    } else {
+                        await new Promise(r => setTimeout(r, 30));
+                    }
 
+                    state.isRecordingCustomSound = false;
+
+                    try { micSource.disconnect(recorderNode); } catch (e) {}
+                    try { recorderNode.disconnect(); } catch (e) {}
+                    try { silentSink.disconnect(); } catch (e) {}
+                    recorderNode = null;
+
+                    el.btnRecordSound.classList.remove('rec-active');
                     el.recSoundDot.classList.remove('recording');
                     el.btnRecordSoundText.textContent = 'Nagraj (do 60s)';
 
-                    const totalLen = customRecChunks.reduce((acc, c) => acc + c.length, 0);
+                    const totalLen = recChunks.reduce((acc, c) => acc + c.length, 0);
                     const durSec = totalLen / audioCtx.sampleRate;
 
-                    if (durSec < 3.0) {
-                        customRecChunks = [];
-                        showToast('Nagraj minimum 3 sekundy ciągłego szumu.', 'warn');
+                    if (durSec < 2.5) {
+                        showToast('Nagraj minimum 3 sekundy szumu.', 'warn');
+                        if (state.micAgc) await ensureMicrophone(true, false);
                         if (wasListening) startListening();
                         else { releaseMicIfUnused(); syncIosBackgroundSession(false); updateStatusUI(); }
                         return;
@@ -2898,14 +3011,13 @@
 
                     const merged = new Float32Array(totalLen);
                     let offset = 0;
-                    for (const c of customRecChunks) {
+                    for (const c of recChunks) {
                         merged.set(c, offset);
                         offset += c.length;
                     }
-                    customRecChunks = [];
 
-                    const norm = processAndNormalizeCustomSamples(merged, audioCtx.sampleRate, 160);
-                    const pcmInt16 = float32ToInt16(norm.samples);
+                    const norm = processAndNormalizeCustomSamplesHQ(merged, audioCtx.sampleRate, true);
+                    const pcmInt16 = float32ToInt16HQ(norm.samples);
                     const defaultName = `Własny szum #${state.customSounds.length + 1}`;
                     const id = 'custom_' + Date.now();
 
@@ -2931,7 +3043,12 @@
                     el.activeSoundBadge.textContent = defaultName;
 
                     const sign = norm.dbAdjust >= 0 ? '+' : '';
-                    showToast(`Zapisano ${Math.round(norm.duration)} s i wyrównano (${sign}${norm.dbAdjust.toFixed(1)} dB)!`, 'success');
+                    showToast(`Zapisano HQ ${norm.duration.toFixed(1)} s (${sign}${norm.dbAdjust.toFixed(1)} dB)!`, 'success');
+
+                    // Przywróć AGC dla czujnika płaczu, jeśli użytkownik miał je włączone
+                    if (state.micAgc && (wasListening || state.autoListen)) {
+                        await ensureMicrophone(true, false);
+                    }
 
                     if (wasListening) startListening();
                     else { releaseMicIfUnused(); syncIosBackgroundSession(false); updateStatusUI(); }
@@ -2941,9 +3058,11 @@
             });
 
             // --- MIKROFON I ADAPTACYJNY CZUJNIK SNU ---
-            async function ensureMicrophone(forceReopen = false) {
+            async function ensureMicrophone(forceReopen = false, rawStudioMode = false) {
                 updateIosAudioSessionMode(true);
                 await ensureHealthyAudioContext(false);
+
+                const desiredAgc = rawStudioMode ? false : state.micAgc;
 
                 if (!forceReopen && micStream && analyser) {
                     const tracksActive = micStream.getAudioTracks().some(t => t.readyState === 'live');
@@ -2972,11 +3091,14 @@
                             audio: {
                                 echoCancellation: false,
                                 noiseSuppression: false,
-                                autoGainControl: state.micAgc
+                                autoGainControl: desiredAgc,
+                                channelCount: 1
                             }
                         });
+                        micStreamIsRawStudio = !desiredAgc;
                     } catch (constraintErr) {
                         micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        micStreamIsRawStudio = false;
                     }
 
                     let needRestartSound = false;
@@ -3358,7 +3480,7 @@
                 state.speakerBoost = e.target.checked;
                 saveSettings();
                 if (audioCtx && speakerEqNode && state.isPlaying) {
-                    speakerEqNode.gain.setTargetAtTime(state.speakerBoost ? 5.5 : 0.0, audioCtx.currentTime, 0.08);
+                    speakerEqNode.gain.setTargetAtTime(state.speakerBoost ? 5.0 : 0.0, audioCtx.currentTime, 0.08);
                 }
             });
 
@@ -3514,4 +3636,4 @@
         })();
     </script>
 </body>
-    </html>
+</html>
