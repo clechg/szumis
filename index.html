@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Szumiś">
     <meta name="mobile-web-app-capable" content="yes">
-    <title>Inteligentny Szumiś v4.5</title>
+    <title>Inteligentny Szumiś v5.0</title>
     <style>
         :root {
             --night: #060913;
@@ -727,7 +727,7 @@
                 <div style="min-width:0;">
                     <div class="title-row">
                         <h1 class="app-title truncate">Inteligentny Szumiś</h1>
-                        <span class="ver-badge mono">v4.5</span>
+                        <span class="ver-badge mono">v5.0</span>
                     </div>
                     <div class="status-row">
                         <span id="statusDot" class="status-dot"></span>
@@ -864,7 +864,7 @@
                                 <span id="preampVal" class="mono" style="color:#fcd34d; font-weight:700;">2.5x</span>
                             </div>
                             <input id="sliderPreamp" type="range" min="1.0" max="6.0" step="0.2" value="2.5">
-                            <p class="field-note">Podnieś do 3.5x–6.0x, gdy kładziesz iPhone'a dalej od łóżeczka. Przezroczysty limiter HQ chroni przed przesterem.</p>
+                            <p class="field-note">Podnieś, gdy kładziesz telefon dalej od łóżeczka. Gdy przy głośności pojawi się „maks.”, dalsze podbijanie nic nie da — to celowy sufit, który chroni przed trzaskami i przesterem.</p>
                         </div>
 
                         <div>
@@ -1130,7 +1130,7 @@
         <!-- KARTA 6: Wskazówki -->
         <details class="glass-card fold" style="padding:1rem;">
             <summary style="color:#6ee7b7;">
-                <span>🎧 Realistyczne dźwięki Acoustic v4.5 i bateria</span>
+                <span>🎧 Realistyczne dźwięki Acoustic v5.0 i bateria</span>
                 <svg class="chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
             </summary>
             <ul class="tips-list">
@@ -1144,7 +1144,12 @@
 
     <script>
         /**
-         * INTELIGENTNY SZUMIŚ v4.5 (Acoustic Realism Generator + Daily/Hourly/Aggregate Usage Stats)
+         * INTELIGENTNY SZUMIŚ v5.0 (Acoustic Realism Generator + Daily/Hourly/Aggregate Usage Stats)
+         * v5.0: pętle bez szwów (filtry kołowe), mastering offline (mniejszy crest factor), tor wyjściowy bez
+         *       kompresora/clippera z matematycznym sufitem, latencyHint 'playback', płynne przejścia,
+         *       nagrywanie przez MediaRecorder + naprawa dziur w nagraniu z Web Audio,
+         *       nowy detektor płaczu w AudioWorklecie (ton głosu, harmoniczność, rytm, tło adaptacyjne),
+         *       wyłącznik czasowy planowany na zegarze audio (działa przy zamrożonym JS)
          * - Trójpoziomowe statystyki użytkowania (Dni -> Godziny 00-23 -> Zbiorcze + ranking szumów)
          * - Realistyczna synteza Acoustic 48 kHz: Brzuch mamy (tkankowe lub-dub + przepływ krwi Doppler + wody płodowe),
          *   Suszarka (szerokopasmowa turbina 10.5 kHz), Różowy (jedwabisty 1/f), Głęboki Ocean (falujący brązowy z ciepłym basem),
@@ -1157,9 +1162,10 @@
                 });
             }
 
-            const NUM_BANDS = 24;
-            const BAND_MIN_HZ = 250;
-            const BAND_MAX_HZ = 2500;
+            // Pasma obwiedni widma detektora (v5: szersze pasmo płaczu; próbki z v4 mają 24 pasma i są nieaktualne)
+            const NUM_BANDS = 20;
+            const BAND_MIN_HZ = 300;
+            const BAND_MAX_HZ = 4000;
             const FADE_OUT_SECONDS = 300;
             const MAX_CUSTOM_SOUND_SEC = 60;
             const TARGET_RMS = 0.16;
@@ -1173,32 +1179,292 @@
             const STORAGE_KEY_SETTINGS = 'szumis_settings_v2';
             const STORAGE_KEY_STATS = 'szumis_usage_stats_v1';
 
+            // iPhone/iPad (także iPadOS udający Maca) i Safari na Macu
+            const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            const IS_APPLE_WEBKIT = IS_IOS || (/Safari\//.test(navigator.userAgent) && !/Chrome|Chromium|CriOS|Android|Edg\//.test(navigator.userAgent));
+
             const IDB_NAME = 'szumis_custom_sounds_db';
             const IDB_STORE = 'sounds';
 
             const RECORDER_WORKLET_CODE = `
+                // Paczki po 4096 próbek (zamiast 375 wiadomości/s po 128 próbek): mniej alokacji i GC w wątku audio,
+                // co na słabszych telefonach powodowało gubienie fragmentów nagrania.
                 class SzumisRecorderProcessor extends AudioWorkletProcessor {
                     constructor() {
                         super();
                         this.active = true;
+                        this.size = 4096;
+                        this.buf = new Float32Array(this.size);
+                        this.pos = 0;
                         this.port.onmessage = (e) => {
                             if (e.data === 'stop') {
                                 this.active = false;
+                                this.flush();
                                 this.port.postMessage({ done: true });
                             }
                         };
                     }
+                    flush() {
+                        if (this.pos > 0) {
+                            const out = this.buf.slice(0, this.pos);
+                            this.port.postMessage(out, [out.buffer]);
+                            this.pos = 0;
+                        }
+                    }
                     process(inputs) {
                         if (!this.active) return false;
                         const input = inputs[0];
-                        if (input && input[0] && input[0].length > 0) {
-                            this.port.postMessage(new Float32Array(input[0]));
+                        const ch = input && input[0];
+                        if (ch && ch.length > 0) {
+                            let i = 0;
+                            while (i < ch.length) {
+                                const n = Math.min(ch.length - i, this.size - this.pos);
+                                this.buf.set(ch.subarray(i, i + n), this.pos);
+                                this.pos += n;
+                                i += n;
+                                if (this.pos >= this.size) {
+                                    const out = this.buf;
+                                    this.port.postMessage(out, [out.buffer]);
+                                    this.buf = new Float32Array(this.size);
+                                    this.pos = 0;
+                                }
+                            }
                         }
                         return true;
                     }
                 }
                 registerProcessor('szumis-recorder-processor', SzumisRecorderProcessor);
             `;
+
+            // Detektor działa w wątku audio: nie podlega dławieniu timerów w tle (Android przy zgaszonym ekranie),
+            // a stronę budzi tylko krótki raport co 100-200 ms. Rdzeń (szCreateDetector) jest wstrzykiwany do modułu.
+            const DETECTOR_WORKLET_CODE = `
+                class SzumisDetectorProcessor extends AudioWorkletProcessor {
+                    constructor(options) {
+                        super();
+                        const o = (options && options.processorOptions) || {};
+                        this.det = szCreateDetector(sampleRate, o.reportSec || 0.1, o.bandMin, o.bandMax, o.numBands);
+                        this.port.onmessage = (e) => {
+                            if (e.data && e.data.reportSec) this.det.setReportSec(e.data.reportSec);
+                        };
+                    }
+                    process(inputs) {
+                        const ch = inputs[0] && inputs[0][0];
+                        if (ch && ch.length) {
+                            const reps = this.det.push(ch);
+                            for (let i = 0; i < reps.length; i++) this.port.postMessage(reps[i]);
+                        }
+                        return true;
+                    }
+                }
+                registerProcessor('szumis-detector-processor', SzumisDetectorProcessor);
+            `;
+
+            // Rdzeń analizy mikrofonu (wspólny dla AudioWorkletu i trybu awaryjnego ScriptProcessor).
+            // Ramka 2048 próbek z oknem Hanna, skok 2048 (bez nakładania — wystarcza do detekcji, połowa kosztu), FFT 4096.
+            // Raport co reportSec: obwiednia widma w pasmach (dB; wygładzona ~600 Hz, więc nie zależy od wysokości tonu),
+            // poziom pasma głosu 300-3000 Hz, poziom dudnienia 40-250 Hz, "dźwięczność" (znormalizowana autokorelacja
+            // pasma 250-3500 Hz w zakresie tonu płaczu 250-900 Hz, z kontrolą błędu oktawy) i ton podstawowy.
+            // Autokorelacja liczona jest tylko gdy w paśmie głosu dzieje się coś ponad własne tło (oszczędność baterii).
+            function szCreateDetector(sr, reportSec, bandMinHz, bandMaxHz, numBands) {
+                const N = 2048, HOP = 2048, M = 4096, LOGM = 12;
+                const win = new Float64Array(N);
+                let wSumSq = 0;
+                for (let i = 0; i < N; i++) {
+                    win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1));
+                    wSumSq += win[i] * win[i];
+                }
+                // Autokorelacja samego okna (korekta "zwężania" autokorelacji przez okno)
+                const lagMin = Math.max(2, Math.floor(sr / 900));
+                const lagMax = Math.min(N - 1, Math.ceil(sr / 250));
+                const lagExt = Math.min(N - 2, 2 * lagMax + 4); // do kontroli oktawy (czy prawdziwy ton nie jest 2x niższy)
+                const winAc = new Float64Array(lagExt + 2);
+                for (let tau = 0; tau <= lagExt + 1; tau++) {
+                    let s = 0;
+                    for (let i = 0; i + tau < N; i++) s += win[i] * win[i + tau];
+                    winAc[tau] = s;
+                }
+                for (let tau = lagExt + 1; tau >= 0; tau--) winAc[tau] /= winAc[0];
+
+                // Tablice FFT
+                const rev = new Uint32Array(M);
+                for (let i = 0; i < M; i++) {
+                    let r = 0, x = i;
+                    for (let b = 0; b < LOGM; b++) { r = (r << 1) | (x & 1); x >>= 1; }
+                    rev[i] = r;
+                }
+                const cosT = new Float64Array(M / 2), sinT = new Float64Array(M / 2);
+                for (let i = 0; i < M / 2; i++) {
+                    cosT[i] = Math.cos((2 * Math.PI * i) / M);
+                    sinT[i] = Math.sin((2 * Math.PI * i) / M);
+                }
+                const re = new Float64Array(M), im = new Float64Array(M);
+                function fft(inverse) {
+                    for (let i = 0; i < M; i++) {
+                        const j = rev[i];
+                        if (j > i) {
+                            let t = re[i]; re[i] = re[j]; re[j] = t;
+                            t = im[i]; im[i] = im[j]; im[j] = t;
+                        }
+                    }
+                    for (let size = 2; size <= M; size <<= 1) {
+                        const half = size >> 1, step = M / size;
+                        for (let start = 0; start < M; start += size) {
+                            for (let k = 0; k < half; k++) {
+                                const c = cosT[k * step], s = inverse ? sinT[k * step] : -sinT[k * step];
+                                const a = start + k, b = a + half;
+                                const tr = re[b] * c - im[b] * s;
+                                const ti = re[b] * s + im[b] * c;
+                                re[b] = re[a] - tr; im[b] = im[a] - ti;
+                                re[a] += tr; im[a] += ti;
+                            }
+                        }
+                    }
+                }
+
+                const binHz = sr / M;
+                const bin = (hz) => Math.max(1, Math.min(M / 2 - 1, Math.round(hz / binHz)));
+                const bandLo = new Int32Array(numBands), bandHi = new Int32Array(numBands);
+                for (let b = 0; b < numBands; b++) {
+                    const f1 = bandMinHz * Math.pow(bandMaxHz / bandMinHz, b / numBands);
+                    const f2 = bandMinHz * Math.pow(bandMaxHz / bandMinHz, (b + 1) / numBands);
+                    bandLo[b] = bin(f1);
+                    bandHi[b] = Math.max(bandLo[b], bin(f2) - 1);
+                }
+                const vLo = bin(300), vHi = bin(3000), lLo = bin(40), lHi = bin(250), acLo = bin(250), acHi = bin(3500);
+                const power = new Float64Array(M / 2);
+                const envPrefix = new Float64Array(M / 2 + 1);
+                const envHalf = Math.max(1, Math.round(300 / binHz)); // okno wygładzania ±300 Hz
+                const bandCenterBin = new Int32Array(numBands);
+                for (let b = 0; b < numBands; b++) {
+                    bandCenterBin[b] = bin(bandMinHz * Math.pow(bandMaxHz / bandMinHz, (b + 0.5) / numBands));
+                }
+                let voiceFloor = 0; // własne, szybkie tło pasma głosu (tylko do decyzji "czy liczyć autokorelację")
+                const scale = 1 / (wSumSq * N);
+
+                const ring = new Float32Array(N);
+                let ringPos = 0, filled = 0, sinceHop = 0;
+                let framesPerReport = Math.max(1, Math.round((reportSec * sr) / HOP));
+                const accBands = new Float64Array(numBands);
+                let accVoice = 0, accLow = 0, accFrames = 0, bestClarity = 0, bestF0 = 0, bestHarm = 0, peakAbs = 0, totalFrames = 0;
+                const reports = [];
+
+                function analyzeFrame() {
+                    // ramka z bufora kołowego, okno, dopełnienie zerami
+                    for (let i = 0; i < N; i++) {
+                        re[i] = ring[(ringPos + i) % N] * win[i];
+                        im[i] = 0;
+                    }
+                    for (let i = N; i < M; i++) { re[i] = 0; im[i] = 0; }
+                    fft(false);
+                    for (let k = 0; k < M / 2; k++) power[k] = (re[k] * re[k] + im[k] * im[k]) * scale;
+
+                    // Obwiednia: średnia krocząca mocy ±300 Hz próbkowana w środkach pasm
+                    envPrefix[0] = 0;
+                    for (let k = 0; k < M / 2; k++) envPrefix[k + 1] = envPrefix[k] + power[k];
+                    for (let b = 0; b < numBands; b++) {
+                        const c = bandCenterBin[b];
+                        const a = Math.max(1, c - envHalf), z = Math.min(M / 2 - 1, c + envHalf);
+                        accBands[b] += (envPrefix[z + 1] - envPrefix[a]) / (z - a + 1);
+                    }
+                    let v = 0, l = 0;
+                    for (let k = vLo; k <= vHi; k++) v += power[k];
+                    for (let k = lLo; k <= lHi; k++) l += power[k];
+                    accVoice += v; accLow += l;
+
+                    // Tło własne: szybko w dół, powoli w górę
+                    if (voiceFloor <= 0 || v < voiceFloor) voiceFloor = voiceFloor <= 0 ? v : voiceFloor * 0.7 + v * 0.3;
+                    else voiceFloor *= 1.003;
+                    const worthIt = v > voiceFloor * 2.0 && v > 1e-13;
+                    accFrames++;
+                    totalFrames++;
+                    if (!worthIt) return;
+
+                    // Autokorelacja sygnału ograniczonego do 250-3500 Hz (bez dudnień i syku, które fałszują wynik)
+                    for (let k = 0; k < M; k++) {
+                        const kk = k <= M / 2 ? k : M - k;
+                        const p = (kk >= acLo && kk <= acHi) ? (re[k] * re[k] + im[k] * im[k]) : 0;
+                        re[k] = p; im[k] = 0;
+                    }
+                    fft(true);
+                    const r0 = re[0];
+                    let clar = 0, f0 = 0, bestTau = 0;
+                    if (r0 > 1e-20) {
+                        for (let tau = lagMin; tau <= lagMax; tau++) {
+                            const r = re[tau] / r0 / winAc[tau];
+                            if (r > clar && re[tau] >= re[tau - 1] && re[tau] >= re[tau + 1]) { clar = r; bestTau = tau; }
+                        }
+                        if (bestTau > 0) {
+                            // Kontrola oktawy: jeśli przy 2x dłuższym okresie korelacja jest wyraźnie wyższa,
+                            // to prawdziwy ton jest 2x niższy (np. kobiecy/dziecięcy głos 210 Hz udający 420 Hz) => nie płacz
+                            let r2 = -1;
+                            for (let tau = 2 * bestTau - 3; tau <= 2 * bestTau + 3; tau++) {
+                                if (tau > 0 && tau <= lagExt) r2 = Math.max(r2, re[tau] / r0 / winAc[tau]);
+                            }
+                            if (r2 > clar + 0.12) clar = 0;
+                            else f0 = sr / bestTau;
+                        }
+                    }
+                    // Harmoniczność: udział energii 250-3500 Hz leżącej na wielokrotnościach f0 (±8%).
+                    // Jeden głos (płacz) => wysoka; akord / kilka instrumentów naraz => niska.
+                    let harm = 0;
+                    if (f0 > 0) {
+                        let onH = 0, tot = 0;
+                        for (let k = acLo; k <= acHi; k++) {
+                            const fk = k * binHz;
+                            const h = Math.round(fk / f0);
+                            tot += power[k];
+                            if (h >= 1 && Math.abs(fk - h * f0) <= f0 * 0.08) onH += power[k];
+                        }
+                        harm = tot > 0 ? onH / tot : 0;
+                        // Czysty ton (piszczenie, alarm, dzwonek) ma całą energię w jednej harmonicznej — głos ma ich wiele
+                        let atF0 = 0;
+                        for (let k = Math.max(1, Math.floor((f0 * 0.92) / binHz)); k <= Math.ceil((f0 * 1.08) / binHz); k++) atF0 += power[k];
+                        if (onH > 0 && atF0 / onH > 0.85) harm = 0;
+                    }
+                    if (clar > bestClarity) { bestClarity = clar; bestF0 = f0; bestHarm = harm; }
+                }
+
+                function emit() {
+                    const bandsDb = new Float32Array(numBands);
+                    for (let b = 0; b < numBands; b++) bandsDb[b] = 10 * Math.log10(accBands[b] / accFrames + 1e-14);
+                    reports.push({
+                        t: (totalFrames * HOP) / sr,
+                        dt: (accFrames * HOP) / sr,
+                        bandsDb,
+                        voiceDb: 10 * Math.log10(accVoice / accFrames + 1e-14),
+                        lowDb: 10 * Math.log10(accLow / accFrames + 1e-14),
+                        clarity: Math.min(1, bestClarity),
+                        f0: bestF0,
+                        harm: bestHarm,
+                        peakAbs
+                    });
+                    accBands.fill(0);
+                    accVoice = accLow = 0; accFrames = 0; bestClarity = 0; bestF0 = 0; bestHarm = 0; peakAbs = 0;
+                }
+
+                return {
+                    setReportSec(s) { framesPerReport = Math.max(1, Math.round((s * sr) / HOP)); },
+                    // zwraca listę raportów (zwykle 0 lub 1)
+                    push(samples) {
+                        reports.length = 0;
+                        for (let i = 0; i < samples.length; i++) {
+                            const x = samples[i];
+                            const a = x < 0 ? -x : x;
+                            if (a > peakAbs) peakAbs = a;
+                            ring[ringPos] = x;
+                            ringPos = (ringPos + 1) % N;
+                            if (filled < N) filled++;
+                            if (++sinceHop >= HOP && filled >= N) {
+                                sinceHop = 0;
+                                analyzeFrame();
+                                if (accFrames >= framesPerReport) emit();
+                            }
+                        }
+                        return reports.slice();
+                    }
+                };
+            }
 
             const BUILTIN_SOUNDS = [
                 { id: 'womb', name: 'Brzuch mamy', desc: 'Serce + krew + wody', icon: '💓' },
@@ -1235,7 +1501,8 @@
                 remainingSeconds: 0,
                 timerInterval: null,
 
-                roomNoiseFloor: 0.015,
+                roomVoiceDb: null,      // poziom tła pasma głosu z kalibracji (dB)
+                roomBandsDb: null,      // obwiednia widma tła z kalibracji (dB, NUM_BANDS)
                 micGain: 2.5,
                 micAgc: false,
                 sensitivity: 7,
@@ -1361,12 +1628,9 @@
 
             let audioCtx = null;
             const workletLoadedSet = new WeakSet();
-            let soundBalanceNode = null;
-            let masterGain = null;
-            let preampNode = null;
-            let speakerEqNode = null;
-            let compressorNode = null;
-            let clipperNode = null;
+            let masterGain = null;      // poziom (głośność * preamp * balans, z miękkim sufitem)
+            let fadeGain = null;        // wejście/wyciszanie/zatrzymanie
+            let currentBufferPeak = 1;  // szczyt aktualnie granej pętli (z masteringu)
             let activeNodes = [];
             let builtinBufferCache = {};
             let playbackWatchdogId = null;
@@ -1375,9 +1639,12 @@
             let micStreamIsRawStudio = false;
             let micSource = null;
             let micGainNode = null;
-            let analyser = null;
-            let freqData = null;
-            let listenTimeoutId = null;
+            let detectorNode = null;     // AudioWorkletNode (lub ScriptProcessor w trybie awaryjnym)
+            let detectorSink = null;
+            let detectorSetReportSec = null;
+            const detectorListeners = new Set();
+            let listenTimeoutId = null;  // strażnik nasłuchu (wznawianie uśpionego kontekstu)
+            let detectorRt = null;
 
             let customRecStopFn = null;
 
@@ -1779,23 +2046,13 @@
 
             window.addEventListener('pagehide', () => flushUsageStats(true));
 
-            // --- GŁADKI MATEMATYCZNIE LIMITER C1 ---
+            // --- GŁADKIE NASYCENIE C1 (używane offline przy masteringu pętli) ---
             function smoothSoftLimit(x, threshold = 0.82, ceiling = 0.98) {
                 const ax = Math.abs(x);
                 if (ax <= threshold) return x;
                 const headroom = ceiling - threshold;
                 const sign = x < 0 ? -1 : 1;
                 return sign * (threshold + headroom * Math.tanh((ax - threshold) / headroom));
-            }
-
-            function makeTransparentLimiterCurve() {
-                const n = 4096;
-                const curve = new Float32Array(n);
-                for (let i = 0; i < n; i++) {
-                    const x = (i * 2) / (n - 1) - 1;
-                    curve[i] = smoothSoftLimit(x, 0.85, 0.99);
-                }
-                return curve;
             }
 
             // --- DYNAMICZNA SESJA AUDIO iOS + CICHY KEEP-ALIVE ---
@@ -1864,11 +2121,12 @@
                         try { micSource.disconnect(); } catch (e) {}
                         micSource = null;
                     }
+                    micMonitoringConnected = false;
                     if (micGainNode) {
                         try { micGainNode.disconnect(); } catch (e) {}
                         micGainNode = null;
                     }
-                    analyser = null;
+                    disposeDetectorNode();
                     updateIosAudioSessionMode(false);
                 }
             }
@@ -1876,7 +2134,14 @@
             // --- SAMONAPRAWIAJĄCY SIĘ SILNIK WEB AUDIO ---
             function createFreshAudioContext() {
                 const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-                audioCtx = new AudioContextClass();
+                // 'playback' = większy bufor wyjściowy. Dla szumu opóźnienie nie ma znaczenia, a mały bufor
+                // ('interactive', domyślny) na Androidzie (zwłaszcza Kirin/Huawei przy dławieniu CPU) kończy się
+                // niedopełnieniami bufora => trzaski, których częstość "pływa" w czasie.
+                try {
+                    audioCtx = new AudioContextClass({ latencyHint: 'playback' });
+                } catch (e) {
+                    audioCtx = new AudioContextClass();
+                }
                 builtinBufferCache = {};
                 state.customSounds.forEach(cs => { cs.audioBuffer = null; });
 
@@ -1894,7 +2159,8 @@
                 if (workletLoadedSet.has(audioCtx)) return true;
                 let blobUrl = null;
                 try {
-                    blobUrl = URL.createObjectURL(new Blob([RECORDER_WORKLET_CODE], { type: 'application/javascript' }));
+                    const moduleCode = RECORDER_WORKLET_CODE + '\n' + szCreateDetector.toString() + '\n' + DETECTOR_WORKLET_CODE;
+                    blobUrl = URL.createObjectURL(new Blob([moduleCode], { type: 'application/javascript' }));
                     await audioCtx.audioWorklet.addModule(blobUrl);
                     workletLoadedSet.add(audioCtx);
                     return true;
@@ -1947,7 +2213,7 @@
                     try { await audioCtx.resume(); } catch (e) {}
 
                     if (micStream && micStream.getAudioTracks().some(t => t.readyState === 'live')) {
-                        rebuildMicGraphForNewContext();
+                        await rebuildMicGraphForNewContext();
                     }
                     return true;
                 }
@@ -1958,25 +2224,95 @@
                 cleanupAudioNodes();
                 if (micSource) { try { micSource.disconnect(); } catch (e) {} micSource = null; }
                 if (micGainNode) { try { micGainNode.disconnect(); } catch (e) {} micGainNode = null; }
-                analyser = null;
+                micMonitoringConnected = false;
+                disposeDetectorNode();
                 if (audioCtx) {
                     try { await audioCtx.close(); } catch (e) {}
                     audioCtx = null;
                 }
             }
 
-            function rebuildMicGraphForNewContext() {
+            let micMonitoringConnected = false;
+
+            // Podczas odtwarzania szumu mikrofon nie musi być "ciągnięty" przez graf audio (analizator to węzeł
+            // automatycznie przetwarzany). Odpinamy go, by wątek audio nie zależał od strumienia wejściowego.
+            function setMicMonitoring(active) {
+                if (!micSource || !micGainNode) return;
+                if (active && !micMonitoringConnected) {
+                    try { micSource.connect(micGainNode); micMonitoringConnected = true; } catch (e) {}
+                } else if (!active && micMonitoringConnected) {
+                    try { micSource.disconnect(micGainNode); } catch (e) {}
+                    micMonitoringConnected = false;
+                }
+            }
+
+            function disposeDetectorNode() {
+                if (detectorNode) {
+                    try { if (detectorNode.port) detectorNode.port.onmessage = null; } catch (e) {}
+                    try { detectorNode.onaudioprocess = null; } catch (e) {}
+                    try { detectorNode.disconnect(); } catch (e) {}
+                }
+                if (detectorSink) { try { detectorSink.disconnect(); } catch (e) {} }
+                detectorNode = detectorSink = detectorSetReportSec = null;
+            }
+
+            function detectorReportSec() {
+                return state.ecoMode ? 0.2 : 0.1;
+            }
+
+            function handleDetectorReport(r) {
+                detectorListeners.forEach(fn => { try { fn(r); } catch (e) {} });
+            }
+
+            async function createDetectorNode() {
+                disposeDetectorNode();
+                const opts = { reportSec: detectorReportSec(), bandMin: BAND_MIN_HZ, bandMax: BAND_MAX_HZ, numBands: NUM_BANDS };
+                const hasWorklet = await ensureRecorderWorkletLoaded();
+                let node = null;
+                if (hasWorklet && window.AudioWorkletNode) {
+                    try {
+                        node = new AudioWorkletNode(audioCtx, 'szumis-detector-processor', {
+                            numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: opts
+                        });
+                        node.port.onmessage = (e) => handleDetectorReport(e.data);
+                        detectorSetReportSec = (sec) => { try { node.port.postMessage({ reportSec: sec }); } catch (e) {} };
+                    } catch (e) {
+                        node = null;
+                    }
+                }
+                if (!node) {
+                    // Tryb awaryjny (stare przeglądarki): ten sam rdzeń w wątku głównym
+                    const det = szCreateDetector(audioCtx.sampleRate, opts.reportSec, opts.bandMin, opts.bandMax, opts.numBands);
+                    node = audioCtx.createScriptProcessor(2048, 1, 1);
+                    node.onaudioprocess = (ev) => {
+                        const reps = det.push(ev.inputBuffer.getChannelData(0));
+                        for (let i = 0; i < reps.length; i++) handleDetectorReport(reps[i]);
+                    };
+                    detectorSetReportSec = (sec) => det.setReportSec(sec);
+                }
+                // Węzeł musi być "ciągnięty" przez wyjście, ale nic nie gra (wzmocnienie 0)
+                detectorSink = audioCtx.createGain();
+                detectorSink.gain.value = 0;
+                node.connect(detectorSink);
+                detectorSink.connect(audioCtx.destination);
+                detectorNode = node;
+                return node;
+            }
+
+            async function rebuildMicGraphForNewContext() {
                 if (!audioCtx || !micStream) return;
+                // Odpinamy stary graf (wcześniej przy każdym ponownym otwarciu mikrofonu stare węzły zostawały podpięte)
+                if (micSource) { try { micSource.disconnect(); } catch (e) {} }
+                if (micGainNode) { try { micGainNode.disconnect(); } catch (e) {} }
+                micMonitoringConnected = false;
                 try {
                     micSource = audioCtx.createMediaStreamSource(micStream);
                     micGainNode = audioCtx.createGain();
                     micGainNode.gain.value = state.micGain;
-                    analyser = audioCtx.createAnalyser();
-                    analyser.fftSize = state.ecoMode ? 1024 : 2048;
-                    analyser.smoothingTimeConstant = 0.55;
+                    const det = await createDetectorNode();
                     micSource.connect(micGainNode);
-                    micGainNode.connect(analyser);
-                    freqData = new Uint8Array(analyser.frequencyBinCount);
+                    micMonitoringConnected = true;
+                    micGainNode.connect(det);
                 } catch (e) {}
             }
 
@@ -2032,7 +2368,7 @@
 
                 navigator.mediaSession.metadata = new MediaMetadata({
                     title: statusTitle,
-                    artist: 'Inteligentny Szumiś v4.5',
+                    artist: 'Inteligentny Szumiś v5.0',
                     album: state.autoListen ? 'Auto-nasłuch włączony' : 'Tryb Offline HQ'
                 });
                 navigator.mediaSession.playbackState = 'playing';
@@ -2137,10 +2473,7 @@
                 document.body.classList.toggle('eco-mode', state.ecoMode);
                 el.btnEcoMode.classList.toggle('eco-on', state.ecoMode);
                 el.ecoBtnLabel.textContent = state.ecoMode ? 'Eco' : 'Eco WYŁ';
-                if (analyser) {
-                    analyser.fftSize = state.ecoMode ? 1024 : 2048;
-                    freqData = new Uint8Array(analyser.frequencyBinCount);
-                }
+                if (detectorSetReportSec) detectorSetReportSec(detectorReportSec());
             }
 
             document.addEventListener('visibilitychange', async () => {
@@ -2175,8 +2508,11 @@
             }, { passive: true });
 
             // --- INDEXEDDB DLA WŁASNYCH SZUMÓW HQ ---
+            // Jedno współdzielone połączenie (wcześniej każda operacja otwierała nowe i nigdy go nie zamykała)
+            let soundsDbPromise = null;
             function openSoundsDB() {
-                return new Promise((resolve, reject) => {
+                if (soundsDbPromise) return soundsDbPromise;
+                soundsDbPromise = new Promise((resolve, reject) => {
                     const req = indexedDB.open(IDB_NAME, 1);
                     req.onupgradeneeded = (e) => {
                         const db = e.target.result;
@@ -2184,9 +2520,15 @@
                             db.createObjectStore(IDB_STORE, { keyPath: 'id' });
                         }
                     };
-                    req.onsuccess = () => resolve(req.result);
-                    req.onerror = () => reject(req.error);
+                    req.onsuccess = () => {
+                        const db = req.result;
+                        db.onversionchange = () => { db.close(); soundsDbPromise = null; };
+                        db.onclose = () => { soundsDbPromise = null; };
+                        resolve(db);
+                    };
+                    req.onerror = () => { soundsDbPromise = null; reject(req.error); };
                 });
+                return soundsDbPromise;
             }
 
             async function saveCustomSoundToDB(record) {
@@ -2295,13 +2637,14 @@
                     flushUsageStats(true);
                     const payload = {
                         app: 'inteligentny_szumis',
-                        version: '4.5',
+                        version: '5.0',
                         exportedAt: new Date().toISOString(),
                         settings: JSON.parse(localStorage.getItem(STORAGE_KEY_SETTINGS) || '{}'),
                         usageStats: state.usageStats,
                         voiceSamples: state.voiceSamples.map(s => ({
                             id: s.id,
                             name: s.name,
+                            v: s.v || 1,
                             vector: Array.from(s.vector)
                         })),
                         wakeLog: state.wakeLog,
@@ -2439,16 +2782,58 @@
                 return Math.max(0.0005, Math.sqrt(meanSq));
             }
 
+            // Usuwa "dziury" z samych zer, które przeglądarka wstawia przy niedopełnieniu bufora wejściowego
+            // (typowe dla Chrome na Androidzie). W nagraniu szumu wycięcie kilku ms jest niesłyszalne,
+            // a dziura z zer słychać jako trzask. Miejsce sklejenia wygładzamy krótkim przenikaniem.
+            function removeInputDropouts(x, sampleRate) {
+                const minRun = 12;
+                const maxRun = Math.floor(sampleRate * 0.05); // dłuższa cisza to nie dziura w buforze (np. bramka szumów)
+                const xf = Math.max(16, Math.floor(sampleRate * 0.001));
+                const out = new Float32Array(x.length);
+                let o = 0, i = 0, removed = 0, gaps = 0;
+                while (i < x.length) {
+                    if (x[i] === 0) {
+                        let j = i;
+                        while (j < x.length && x[j] === 0) j++;
+                        const run = j - i;
+                        if (run >= minRun && run <= maxRun && o > xf && j + xf < x.length) {
+                            // sklejenie: ostatnie xf próbek przed dziurą przenikamy z pierwszymi xf po dziurze
+                            for (let k = 0; k < xf; k++) {
+                                const t = (k + 0.5) / xf;
+                                const a = Math.cos(t * Math.PI * 0.5), b = Math.sin(t * Math.PI * 0.5);
+                                out[o - xf + k] = out[o - xf + k] * a + x[j + k] * b;
+                            }
+                            i = j + xf;
+                            removed += run + xf;
+                            gaps++;
+                            continue;
+                        }
+                        while (i < j) out[o++] = x[i++];
+                        continue;
+                    }
+                    out[o++] = x[i++];
+                }
+                // Zabezpieczenie: jeśli "dziur" jest podejrzanie dużo, to raczej prawdziwa cisza — nic nie ruszamy
+                if (!gaps || removed > x.length * 0.15) return { samples: x, gaps: 0, removed: 0 };
+                return { samples: out.slice(0, o), gaps, removed };
+            }
+
             function processAndNormalizeCustomSamplesHQ(rawMono, sampleRate, isMicRecording = false) {
                 let startIdx = 0;
                 let endIdx = rawMono.length;
 
                 if (isMicRecording) {
-                    const trimStart = Math.floor(0.045 * sampleRate);
-                    const trimEnd = Math.floor(0.035 * sampleRate);
-                    if (endIdx - startIdx > sampleRate * 1.5) {
-                        startIdx += trimStart;
-                        endIdx -= trimEnd;
+                    rawMono = removeInputDropouts(rawMono, sampleRate).samples;
+                    // HP 30 Hz: usuwa składową stałą i dudnienia od dotknięcia telefonu
+                    rawMono = applyBiquadOffline(rawMono, sampleRate, 'highpass', 30, 0.707);
+                    endIdx = rawMono.length;
+                    // Start mikrofonu (zwłaszcza bez AGC na Androidzie) i stuknięcie w "Stop" dają stuki na brzegach
+                    if (endIdx > sampleRate * 3.5) {
+                        startIdx += Math.floor(0.30 * sampleRate);
+                        endIdx -= Math.floor(0.25 * sampleRate);
+                    } else if (endIdx > sampleRate * 1.5) {
+                        startIdx += Math.floor(0.08 * sampleRate);
+                        endIdx -= Math.floor(0.06 * sampleRate);
                     }
                 } else {
                     const zeroThresh = 0.00008;
@@ -2494,9 +2879,9 @@
                 const gain = Math.min(14.0, Math.max(0.1, Math.min(rmsGain, peakSafeMaxGain)));
                 const dbAdjust = 20 * Math.log10(gain);
 
-                for (let i = 0; i < looped.length; i++) {
-                    looped[i] = smoothSoftLimit(looped[i] * gain, 0.82, 0.98);
-                }
+                for (let i = 0; i < looped.length; i++) looped[i] *= gain;
+                // Gładki limiter z lookahead (bez zniekształceń próbka-po-próbce; nagranie może być też muzyką)
+                smoothLimitLoopInPlace(looped, sampleRate, 0.89, 4);
 
                 return {
                     samples: looped,
@@ -2507,64 +2892,146 @@
             }
 
             // --- BANK PRÓBEK GŁOSU ---
-            function getDefaultBabyProfile() {
-                const raw = new Float32Array(NUM_BANDS);
-                for (let i = 0; i < NUM_BANDS; i++) {
-                    const freq = BAND_MIN_HZ * Math.pow(BAND_MAX_HZ / BAND_MIN_HZ, i / (NUM_BANDS - 1));
-                    const peak1 = Math.exp(-Math.pow((freq - 520) / 220, 2));
-                    const peak2 = 0.65 * Math.exp(-Math.pow((freq - 1050) / 380, 2));
-                    raw[i] = peak1 + peak2 + 0.08;
-                }
-                return normalizeVector(raw);
+            // Próbka v2 = średnia obwiednia widma płaczu ponad tło (dB, NUM_BANDS pasm).
+            // Próbki z wersji 4.x (v1) były liczone inną, wadliwą metodą — są pokazywane, ale pomijane.
+            // --- LOGIKA DETEKTORA (decyzja na podstawie raportów z rdzenia analizy) ---
+            const DETECTOR_VOICED_MIN = 0.42;       // minimalna dźwięczność (ton głosu) — szum, stuki, wentylator jej nie mają
+            const DETECTOR_HARM_MIN = 0.5;          // harmoniczność: jeden głos (płacz) vs akordy/muzyka/TV
+            const DETECTOR_RUMBLE_MARGIN_DB = 6;    // dudnienie (kroki, drzwi, auto) dominuje nad pasmem głosu
+            const BASELINE_UP_DB_PER_SEC = 0.05;    // tło rośnie powoli (3 dB/min), żeby płacz go nie "podniósł"
+            const BASELINE_DOWN_TAU_SEC = 2.0;      // ...a spada szybko, gdy robi się ciszej
+
+            const CRY_BURST_MIN_SEC = 0.3;          // zryw płaczu: ciągły fragment "pasujący"
+            const CRY_GAP_MIN_SEC = 0.15;           // przerwa (wdech) między zrywami
+            const CRY_PATTERN_WINDOW_SEC = 8;       // zrywy liczone w ostatnich 8 s
+            const CRY_CONTINUOUS_MAX_SEC = 6;       // dźwięk "pasujący" bez przerwy dłużej niż 6 s to raczej muzyka
+
+            function createDetectorRuntime() {
+                return { baseVoiceDb: null, baseBandsDb: null, runSec: 0, gapSec: 0, bursts: [] };
             }
 
-            const defaultBabyVector = getDefaultBabyProfile();
+            // Rytm płaczu: zrywy rozdzielone wdechami. Muzyka i ciągłe dźwięki tworzą jeden długi "zryw".
+            function updateCryPattern(rt, accept, t, dt) {
+                if (accept) {
+                    if (rt.gapSec >= CRY_GAP_MIN_SEC) rt.runSec = 0;
+                    rt.gapSec = 0;
+                    rt.runSec += dt;
+                    if (rt.runSec >= CRY_BURST_MIN_SEC && rt.runSec - dt < CRY_BURST_MIN_SEC) rt.bursts.push(t);
+                } else {
+                    rt.gapSec += dt;
+                    if (rt.gapSec >= CRY_GAP_MIN_SEC) rt.runSec = 0;
+                }
+                while (rt.bursts.length && t - rt.bursts[0] > CRY_PATTERN_WINDOW_SEC) rt.bursts.shift();
+                const continuousTooLong = rt.runSec > CRY_CONTINUOUS_MAX_SEC;
+                return { bursts: rt.bursts.length, continuousTooLong };
+            }
 
-            function normalizeVector(vec) {
-                let sumSq = 0;
-                for (let i = 0; i < vec.length; i++) sumSq += vec[i] * vec[i];
-                const norm = Math.sqrt(sumSq) || 1;
-                const out = new Float32Array(vec.length);
-                for (let i = 0; i < vec.length; i++) out[i] = vec[i] / norm;
+            // Ziarno tła z kalibracji (jeśli była) — inaczej detektor uczy się tła sam w pierwszych sekundach
+            function seedDetectorBaseline(rt, roomVoiceDb, roomBandsDb) {
+                if (typeof roomVoiceDb === 'number' && isFinite(roomVoiceDb)) rt.baseVoiceDb = roomVoiceDb;
+                if (roomBandsDb && roomBandsDb.length === NUM_BANDS) rt.baseBandsDb = Float32Array.from(roomBandsDb);
+            }
+
+            function trackBaseline(base, level, dt) {
+                if (base === null) return level;
+                if (level < base) return base + (level - base) * Math.min(1, dt / BASELINE_DOWN_TAU_SEC);
+                return base + Math.min(level - base, BASELINE_UP_DB_PER_SEC * dt);
+            }
+
+            // Widmo "ponad tło": odejmowanie mocy, żeby kształt dotyczył samego nowego dźwięku
+            function excessSpectrumDb(bandsDb, baseBandsDb) {
+                const out = new Float32Array(NUM_BANDS);
+                for (let b = 0; b < NUM_BANDS; b++) {
+                    const p = Math.pow(10, bandsDb[b] / 10);
+                    const pb = baseBandsDb ? Math.pow(10, baseBandsDb[b] / 10) : 0;
+                    out[b] = 10 * Math.log10(Math.max(p - pb, p * 0.02) + 1e-14);
+                }
                 return out;
             }
 
-            function cosineSimilarity(a, b) {
-                let dot = 0;
-                for (let i = 0; i < a.length; i++) dot += a[i] * b[i];
-                return Math.max(0, Math.min(1, dot));
+            // Korelacja Pearsona kształtów widm (niezależna od głośności i od przesunięcia poziomu)
+            function pearson(a, b) {
+                const n = Math.min(a.length, b.length);
+                let ma = 0, mb = 0;
+                for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; }
+                ma /= n; mb /= n;
+                let sab = 0, saa = 0, sbb = 0;
+                for (let i = 0; i < n; i++) {
+                    const da = a[i] - ma, db = b[i] - mb;
+                    sab += da * db; saa += da * da; sbb += db * db;
+                }
+                if (saa < 1e-9 || sbb < 1e-9) return 0;
+                return sab / Math.sqrt(saa * sbb);
             }
 
-            function evaluateVoiceMatch(liveVec) {
-                if (!state.voiceSamples.length) {
-                    return { similarity: cosineSimilarity(liveVec, defaultBabyVector), bestId: null, bestName: 'Profil domyślny' };
+            // Profil domyślny (bez próbek): jaka część nowej energii leży w paśmie płaczu 400-3000 Hz
+            function cryBandScore(excessDb) {
+                let inBand = 0, total = 0;
+                for (let b = 0; b < NUM_BANDS; b++) {
+                    const fc = BAND_MIN_HZ * Math.pow(BAND_MAX_HZ / BAND_MIN_HZ, (b + 0.5) / NUM_BANDS);
+                    const p = Math.pow(10, excessDb[b] / 10);
+                    total += p;
+                    if (fc >= 400 && fc <= 3000) inBand += p;
+                }
+                const frac = total > 0 ? inBand / total : 0;
+                return Math.max(0, Math.min(1, (frac - 0.5) / 0.4));
+            }
+
+            function detectorThresholdDb(sensitivity) {
+                // czułość 1 => +19 dB ponad tło, 7 => +9 dB, 10 => +4 dB
+                return Math.max(3, 20.7 - 1.68 * sensitivity);
+            }
+
+            // Ocena jednego raportu. Zwraca komplet informacji dla UI i decyzji.
+            function evaluateDetectorReport(rt, f, cfg) {
+                const dt = Math.min(1, Math.max(0.01, f.dt || 0.1));
+                const excessDb = rt.baseVoiceDb === null ? 0 : f.voiceDb - rt.baseVoiceDb;
+                const thrDb = detectorThresholdDb(cfg.sensitivity);
+                const isLoud = rt.baseVoiceDb !== null && excessDb >= thrDb;
+                const isNotRumble = (f.lowDb - f.voiceDb) < DETECTOR_RUMBLE_MARGIN_DB;
+                const isVoiced = f.clarity >= DETECTOR_VOICED_MIN && (f.harm === undefined || f.harm >= DETECTOR_HARM_MIN);
+
+                // "Dopasowanie" = 30% kształt widma (próbki dziecka albo pasmo płaczu), 40% ton głosu, 30% harmoniczność
+                let similarity = 0, shape = 0, bestId = null, bestName = '';
+                if (isLoud) {
+                    const ex = excessSpectrumDb(f.bandsDb, rt.baseBandsDb);
+                    const m = cfg.matchFn(ex);
+                    shape = m.similarity; bestId = m.bestId; bestName = m.bestName;
+                    const voicing = Math.max(0, Math.min(1, (f.clarity - 0.3) / 0.55));
+                    const harmonic = Math.max(0, Math.min(1, ((f.harm || 0) - 0.3) / 0.6));
+                    similarity = 0.3 * shape + 0.4 * voicing + 0.3 * harmonic;
+                }
+                const accept = isLoud && isNotRumble && isVoiced && similarity >= cfg.requiredMatch;
+
+                // Aktualizacja tła (po ocenie)
+                rt.baseVoiceDb = trackBaseline(rt.baseVoiceDb, f.voiceDb, dt);
+                if (!rt.baseBandsDb) rt.baseBandsDb = Float32Array.from(f.bandsDb);
+                else for (let b = 0; b < NUM_BANDS; b++) rt.baseBandsDb[b] = trackBaseline(rt.baseBandsDb[b], f.bandsDb[b], dt);
+
+                const pattern = updateCryPattern(rt, accept, f.t, dt);
+                return { dt, excessDb, thrDb, isLoud, isNotRumble, isVoiced, similarity, shape, bestId, bestName, accept, pattern };
+            }
+
+            function evaluateVoiceMatch(excessDb) {
+                const band = cryBandScore(excessDb);
+                const samples = state.voiceSamples.filter(s => s.v === 2 && s.vector && s.vector.length === NUM_BANDS);
+                if (!samples.length) {
+                    return { similarity: band, bestId: null, bestName: 'Profil domyślny' };
                 }
 
-                let bestSim = 0;
-                let bestId = null;
-                let bestName = '';
+                let bestSim = -1, bestId = null, bestName = '';
                 const centroid = new Float32Array(NUM_BANDS);
-
-                for (const s of state.voiceSamples) {
-                    const sim = cosineSimilarity(liveVec, s.vector);
-                    if (sim > bestSim) {
-                        bestSim = sim;
-                        bestId = s.id;
-                        bestName = s.name;
-                    }
-                    for (let i = 0; i < NUM_BANDS; i++) centroid[i] += s.vector[i];
+                for (const s of samples) {
+                    const sim = pearson(excessDb, s.vector);
+                    if (sim > bestSim) { bestSim = sim; bestId = s.id; bestName = s.name; }
+                    for (let i = 0; i < NUM_BANDS; i++) centroid[i] += s.vector[i] / samples.length;
                 }
-
-                if (state.voiceSamples.length > 1) {
-                    const normCentroid = normalizeVector(centroid);
-                    const centroidSim = cosineSimilarity(liveVec, normCentroid);
-                    if (centroidSim > bestSim) {
-                        bestSim = centroidSim;
-                        bestName = 'Średnia próbek';
-                    }
+                if (samples.length > 1) {
+                    const cSim = pearson(excessDb, centroid);
+                    if (cSim > bestSim) { bestSim = cSim; bestId = null; bestName = 'Średnia próbek'; }
                 }
-
-                return { similarity: bestSim, bestId, bestName };
+                // Połowa: ogólne pasmo płaczu, połowa: podobieństwo do nagranych próbek tego dziecka
+                return { similarity: 0.5 * band + 0.5 * Math.max(0, bestSim), bestId, bestName };
             }
 
             function saveVoiceBank() {
@@ -2572,6 +3039,7 @@
                     const serialized = state.voiceSamples.map(s => ({
                         id: s.id,
                         name: s.name,
+                        v: s.v || 1,
                         vector: Array.from(s.vector)
                     }));
                     localStorage.setItem(STORAGE_KEY_VOICE_BANK, JSON.stringify(serialized));
@@ -2589,7 +3057,8 @@
                         speakerBoost: state.speakerBoost,
                         soundBalances: state.soundBalances,
                         timerMinutes: state.timerMinutes,
-                        roomNoiseFloor: state.roomNoiseFloor,
+                        roomVoiceDb: state.roomVoiceDb,
+                        roomBandsDb: state.roomBandsDb,
                         micGain: state.micGain,
                         micAgc: state.micAgc,
                         sensitivity: state.sensitivity,
@@ -2612,7 +3081,8 @@
                         if (typeof s.speakerBoost === 'boolean') state.speakerBoost = s.speakerBoost;
                         if (s.soundBalances && typeof s.soundBalances === 'object') state.soundBalances = s.soundBalances;
                         if (typeof s.timerMinutes === 'number') state.timerMinutes = s.timerMinutes;
-                        if (typeof s.roomNoiseFloor === 'number') state.roomNoiseFloor = s.roomNoiseFloor;
+                        if (typeof s.roomVoiceDb === 'number' && isFinite(s.roomVoiceDb)) state.roomVoiceDb = s.roomVoiceDb;
+                        if (Array.isArray(s.roomBandsDb) && s.roomBandsDb.length === NUM_BANDS) state.roomBandsDb = s.roomBandsDb;
                         if (typeof s.micGain === 'number') state.micGain = Math.min(8.0, Math.max(1.0, s.micGain));
                         if (typeof s.micAgc === 'boolean') state.micAgc = s.micAgc;
                         if (typeof s.sensitivity === 'number') state.sensitivity = s.sensitivity;
@@ -2628,10 +3098,11 @@
                         const parsed = JSON.parse(savedBank);
                         if (Array.isArray(parsed)) {
                             state.voiceSamples = parsed
-                                .filter(item => Array.isArray(item.vector) && item.vector.length === NUM_BANDS)
+                                .filter(item => Array.isArray(item.vector) && item.vector.length > 0)
                                 .map(item => ({
                                     id: item.id || ('v_' + Math.random().toString(36).slice(2, 8)),
                                     name: item.name || 'Próbka głosu',
+                                    v: (item.v === 2 && item.vector.length === NUM_BANDS) ? 2 : 1,
                                     vector: new Float32Array(item.vector)
                                 }));
                         }
@@ -2639,10 +3110,11 @@
                         const legacy = localStorage.getItem(STORAGE_KEY_PROFILE_LEGACY);
                         if (legacy) {
                             const arr = JSON.parse(legacy);
-                            if (Array.isArray(arr) && arr.length === NUM_BANDS) {
+                            if (Array.isArray(arr) && arr.length > 0) {
                                 state.voiceSamples = [{
                                     id: 'legacy_1',
                                     name: 'Próbka #1 (zapisana)',
+                                    v: 1,
                                     vector: new Float32Array(arr)
                                 }];
                                 saveVoiceBank();
@@ -2705,14 +3177,14 @@
                     const srKhz = cs.sampleRate ? `${(cs.sampleRate / 1000).toFixed(cs.sampleRate % 1000 === 0 ? 0 : 1)} kHz` : '';
                     const badge = `${srKhz ? srKhz + ' • ' : ''}Wyrównano ${sign}${cs.dbAdjust.toFixed(1)} dB`;
                     return `
-                        <div data-sound="${cs.id}" class="sound-card span-2 ${active ? 'active' : ''}">
+                        <div data-sound="${escapeHtml(cs.id)}" class="sound-card span-2 ${active ? 'active' : ''}">
                             <div style="min-width:0; flex:1;">
                                 <div class="sc-name truncate">🎵 ${escapeHtml(cs.name)}</div>
                                 <div class="sc-custom-meta">Pętla ${cs.duration.toFixed(1)} s • ${badge}</div>
                             </div>
                             <div class="mini-actions">
-                                <button type="button" data-rename-sound="${cs.id}" class="icon-btn" title="Zmień nazwę">✏️</button>
-                                <button type="button" data-delete-sound="${cs.id}" class="icon-btn del" title="Usuń szum">✕</button>
+                                <button type="button" data-rename-sound="${escapeHtml(cs.id)}" class="icon-btn" title="Zmień nazwę">✏️</button>
+                                <button type="button" data-delete-sound="${escapeHtml(cs.id)}" class="icon-btn del" title="Usuń szum">✕</button>
                             </div>
                         </div>
                     `;
@@ -2738,6 +3210,8 @@
                                 ? state.timerMinutes
                                 : (state.remainingSeconds > 0 ? Math.ceil(state.remainingSeconds / 60) : 0);
                             startSound(minsLeft);
+                        } else {
+                            schedulePregenerate();
                         }
                     });
                 });
@@ -2788,6 +3262,8 @@
             }
 
             function renderVoiceSamples(highlightId = null) {
+                const validCount = state.voiceSamples.filter(s => s.v === 2).length;
+                const legacyCount = state.voiceSamples.length - validCount;
                 if (!state.voiceSamples.length) {
                     el.profileStatusText.textContent = 'Aktywny: Domyślny profil noworodka (brak własnych nagrań)';
                     el.profileStatusText.style.color = '#fcd34d';
@@ -2796,11 +3272,17 @@
                     return;
                 }
 
-                el.profileStatusText.textContent = `Aktywne nagrania głosu dziecka: ${state.voiceSamples.length} / ${MAX_VOICE_SAMPLES} ✓`;
-                el.profileStatusText.style.color = '#34d399';
-                el.btnRecordProfileText.textContent = state.voiceSamples.length >= MAX_VOICE_SAMPLES
+                if (validCount) {
+                    el.profileStatusText.textContent = `Aktywne nagrania głosu dziecka: ${validCount} / ${MAX_VOICE_SAMPLES} ✓`
+                        + (legacyCount ? ` (stare: ${legacyCount} — do usunięcia)` : '');
+                    el.profileStatusText.style.color = '#34d399';
+                } else {
+                    el.profileStatusText.textContent = 'Stare próbki z poprzedniej wersji nie działają z nowym detektorem — nagraj je ponownie (do tego czasu: profil domyślny)';
+                    el.profileStatusText.style.color = '#fcd34d';
+                }
+                el.btnRecordProfileText.textContent = validCount >= MAX_VOICE_SAMPLES
                     ? `Osiągnięto limit próbek (${MAX_VOICE_SAMPLES})`
-                    : `Dograj kolejną próbkę głosu (${state.voiceSamples.length + 1}/${MAX_VOICE_SAMPLES})`;
+                    : `${validCount ? 'Dograj kolejną' : 'Nagraj'} próbkę głosu (${validCount + 1}/${MAX_VOICE_SAMPLES})`;
 
                 el.samplesList.innerHTML = state.voiceSamples.map(s => {
                     const isBest = highlightId && s.id === highlightId;
@@ -2808,12 +3290,13 @@
                         <div class="sample-item ${isBest ? 'matched' : ''}">
                             <div style="display:flex; align-items:center; gap:0.5rem; min-width:0;">
                                 <span class="status-dot ${isBest ? '' : 'amber'}" style="${isBest ? 'background:#34d399;' : ''}"></span>
-                                <span class="truncate" style="font-size:0.75rem; font-weight:600;">${escapeHtml(s.name)}</span>
+                                <span class="truncate" style="font-size:0.75rem; font-weight:600;${s.v === 2 ? '' : ' opacity:0.5; text-decoration:line-through;'}">${escapeHtml(s.name)}</span>
+                                ${s.v === 2 ? '' : '<span style="font-size:0.62rem; color:#fcd34d;">stara — usuń</span>'}
                                 ${isBest ? '<span style="font-size:0.64rem; color:#6ee7b7; font-weight:700;">rozpoznano!</span>' : ''}
                             </div>
                             <div class="mini-actions">
-                                <button type="button" data-rename-sample="${s.id}" class="icon-btn" title="Zmień nazwę">✏️</button>
-                                <button type="button" data-delete-sample="${s.id}" class="icon-btn del" title="Usuń próbkę">✕</button>
+                                <button type="button" data-rename-sample="${escapeHtml(s.id)}" class="icon-btn" title="Zmień nazwę">✏️</button>
+                                <button type="button" data-delete-sample="${escapeHtml(s.id)}" class="icon-btn del" title="Usuń próbkę">✕</button>
                             </div>
                         </div>
                     `;
@@ -2853,6 +3336,10 @@
                 } else {
                     el.volumeLabel.textContent = `${pct}% (Boost — daleko)`;
                     el.volumeLabel.style.color = '#fbbf24';
+                }
+                // Powyżej sufitu głośność już nie rośnie — celowo, żeby szum nie trzeszczał (zamiast przesteru)
+                if (state.isPlaying && isOutputAtCeiling()) {
+                    el.volumeLabel.textContent += ' · maks.';
                 }
             }
 
@@ -2989,396 +3476,761 @@
                 }
                 el.wakeLogList.innerHTML = state.wakeLog.map(item => `
                     <li class="log-row">
-                        <span class="mono" style="color:#cbd5e1;">${item.time}</span>
-                        <span class="truncate" style="color:#fcd34d; margin-left:0.5rem;">${item.label ? escapeHtml(item.label) + ' • ' : ''}<strong>${item.match}%</strong></span>
+                        <span class="mono" style="color:#cbd5e1;">${escapeHtml(String(item.time ?? ''))}</span>
+                        <span class="truncate" style="color:#fcd34d; margin-left:0.5rem;">${item.label ? escapeHtml(String(item.label)) + ' • ' : ''}<strong>${Math.round(Number(item.match) || 0)}%</strong></span>
                     </li>
                 `).join('');
             }
 
-            // --- ULEPSZONY GENERATOR AKUSTYCZNY v4.5 (WYRAŹNIE ZRÓŻNICOWANE BARWY + REALISTYCZNE SERCE MATKI) ---
-            function applyBiquadOffline(input, sr, type, freq, q) {
-                const out = new Float32Array(input.length);
-                const w0 = (2 * Math.PI * freq) / sr;
-                const cosW = Math.cos(w0);
-                const sinW = Math.sin(w0);
-                const alpha = sinW / (2 * q);
+            // --- GENERATOR AKUSTYCZNY v5 (pętle bez szwów, limiter offline, zero przetwarzania nieliniowego w czasie rzeczywistym) ---
+            // Wszystkie filtry rekurencyjne liczone są "kołowo" (z rozbiegiem z końca pętli), więc koniec pętli
+            // przechodzi w początek bez szwu i bez crossfade'u. Modulacje mają okresy będące podzielnikami długości pętli.
+            const OUTPUT_CEILING = 0.89; // ok. -1 dBFS: zapas na nadpróbkowanie/resampling systemu (Android, iOS)
+            const builtinDataCache = new Map(); // klucz: typ|sr|eq -> { data, peak } (przeżywa reset AudioContext)
+            const BUILTIN_CACHE_MAX = 3;
 
+            function makeNoise(n) {
+                const out = new Float32Array(n);
+                for (let i = 0; i < n; i++) out[i] = Math.random() * 2 - 1;
+                return out;
+            }
+
+            function biquadCoefs(type, sr, freq, q, gainDb = 0) {
+                const w0 = (2 * Math.PI * Math.min(freq, sr * 0.49)) / sr;
+                const cosW = Math.cos(w0);
+                const alpha = Math.sin(w0) / (2 * q);
                 let b0, b1, b2, a0, a1, a2;
                 if (type === 'lowpass') {
-                    b0 = (1 - cosW) / 2;
-                    b1 = 1 - cosW;
-                    b2 = (1 - cosW) / 2;
-                    a0 = 1 + alpha;
-                    a1 = -2 * cosW;
-                    a2 = 1 - alpha;
-                } else {
-                    // bandpass
-                    b0 = alpha;
-                    b1 = 0;
-                    b2 = -alpha;
-                    a0 = 1 + alpha;
-                    a1 = -2 * cosW;
-                    a2 = 1 - alpha;
+                    b0 = (1 - cosW) / 2; b1 = 1 - cosW; b2 = (1 - cosW) / 2;
+                    a0 = 1 + alpha; a1 = -2 * cosW; a2 = 1 - alpha;
+                } else if (type === 'highpass') {
+                    b0 = (1 + cosW) / 2; b1 = -(1 + cosW); b2 = (1 + cosW) / 2;
+                    a0 = 1 + alpha; a1 = -2 * cosW; a2 = 1 - alpha;
+                } else if (type === 'peaking') {
+                    const A = Math.pow(10, gainDb / 40);
+                    b0 = 1 + alpha * A; b1 = -2 * cosW; b2 = 1 - alpha * A;
+                    a0 = 1 + alpha / A; a1 = -2 * cosW; a2 = 1 - alpha / A;
+                } else { // bandpass (stały szczyt 0 dB)
+                    b0 = alpha; b1 = 0; b2 = -alpha;
+                    a0 = 1 + alpha; a1 = -2 * cosW; a2 = 1 - alpha;
                 }
+                return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+            }
 
-                const nb0 = b0 / a0, nb1 = b1 / a0, nb2 = b2 / a0;
-                const na1 = a1 / a0, na2 = a2 / a0;
+            // Filtr biquad liczony liniowo (dla nagrań, które nie są jeszcze pętlą)
+            function applyBiquadOffline(input, sr, type, freq, q, gainDb = 0) {
+                const [nb0, nb1, nb2, na1, na2] = biquadCoefs(type, sr, freq, q, gainDb);
+                const out = new Float32Array(input.length);
                 let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-
                 for (let i = 0; i < input.length; i++) {
                     const x0 = input[i];
                     const y0 = nb0 * x0 + nb1 * x1 + nb2 * x2 - na1 * y1 - na2 * y2;
-                    x2 = x1; x1 = x0;
-                    y2 = y1; y1 = y0;
+                    x2 = x1; x1 = x0; y2 = y1; y1 = y0;
                     out[i] = y0;
                 }
                 return out;
             }
 
-            function crossfadeSeamlessBuffer(raw, sr, fadeSeconds, targetRms) {
-                const fadeN = Math.min(Math.floor(raw.length * 0.2), Math.floor(sr * fadeSeconds));
-                const loopLen = raw.length - fadeN;
-                const loopData = new Float32Array(loopLen);
+            // Filtr biquad dla pętli: rozbieg na końcówce pętli => stan filtra na starcie = stan ustalony, brak szwu
+            function filterLoop(input, sr, type, freq, q, gainDb = 0) {
+                const [nb0, nb1, nb2, na1, na2] = biquadCoefs(type, sr, freq, q, gainDb);
+                const n = input.length;
+                const pre = Math.min(n, Math.floor(sr * 0.6));
+                const out = new Float32Array(n);
+                let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+                for (let k = n - pre; k < n + n; k++) {
+                    const i = k % n;
+                    const x0 = input[i];
+                    const y0 = nb0 * x0 + nb1 * x1 + nb2 * x2 - na1 * y1 - na2 * y2;
+                    x2 = x1; x1 = x0; y2 = y1; y1 = y0;
+                    if (k >= n) out[i] = y0;
+                }
+                return out;
+            }
 
-                for (let i = 0; i < loopLen; i++) {
-                    if (i < fadeN) {
-                        const t = i / fadeN;
-                        loopData[i] = raw[i] * Math.sin(t * Math.PI * 0.5) + raw[loopLen + i] * Math.cos(t * Math.PI * 0.5);
-                    } else {
-                        loopData[i] = raw[i];
+            // Szum różowy (filtr Paula Kelleta) liczony kołowo
+            function pinkLoop(white, sr) {
+                const n = white.length;
+                const pre = Math.min(n, Math.floor(sr * 0.6));
+                const out = new Float32Array(n);
+                let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+                for (let k = n - pre; k < n + n; k++) {
+                    const i = k % n;
+                    const w = white[i];
+                    b0 = 0.99886 * b0 + w * 0.0555179;
+                    b1 = 0.99332 * b1 + w * 0.0750759;
+                    b2 = 0.96900 * b2 + w * 0.1538520;
+                    b3 = 0.86650 * b3 + w * 0.3104856;
+                    b4 = 0.55000 * b4 + w * 0.5329522;
+                    b5 = -0.7616 * b5 - w * 0.0168980;
+                    const v = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
+                    b6 = w * 0.115926;
+                    if (k >= n) out[i] = v;
+                }
+                return out;
+            }
+
+            // Szum brązowy (całkowanie z upływem) liczony kołowo; leak ~ częstotliwość narożna
+            function brownLoop(white, sr, cornerHz = 30) {
+                const n = white.length;
+                const pre = Math.min(n, Math.floor(sr * 0.8));
+                const leak = Math.exp((-2 * Math.PI * cornerHz) / sr);
+                const out = new Float32Array(n);
+                let s = 0;
+                for (let k = n - pre; k < n + n; k++) {
+                    const i = k % n;
+                    s = s * leak + white[i] * (1 - leak);
+                    if (k >= n) out[i] = s;
+                }
+                return out;
+            }
+
+            // Filtr SVF (TPT) o zmiennej w czasie częstotliwości, liczony kołowo — "oddychające" fale/podmuchy
+            function svfLowpassLoopTV(input, sr, cutoffArr, q = 0.7) {
+                const n = input.length;
+                const pre = Math.min(n, Math.floor(sr * 0.4));
+                const out = new Float32Array(n);
+                const k = 1 / q;
+                let ic1 = 0, ic2 = 0, a1 = 0, a2 = 0, a3 = 0;
+                for (let kk = n - pre; kk < n + n; kk++) {
+                    const i = kk % n;
+                    if ((kk & 15) === 0 || kk === n - pre) {
+                        const g = Math.tan((Math.PI * Math.min(cutoffArr[i], sr * 0.45)) / sr);
+                        a1 = 1 / (1 + g * (g + k));
+                        a2 = g * a1;
+                        a3 = g * a2;
+                    }
+                    const v3 = input[i] - ic2;
+                    const v1 = a1 * ic1 + a2 * v3;
+                    const v2 = ic2 + a2 * ic1 + a3 * v3;
+                    ic1 = 2 * v1 - ic1;
+                    ic2 = 2 * v2 - ic2;
+                    if (kk >= n) out[i] = v2;
+                }
+                return out;
+            }
+
+            // Kołowe średnie kroczące (prefix sum) — wygładzanie obwiedni wzmocnienia limitera
+            function boxcarCircularInPlace(arr, radius) {
+                const n = arr.length;
+                const prefix = new Float64Array(n + 1);
+                for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i] + arr[i];
+                const total = prefix[n];
+                const win = 2 * radius + 1;
+                const tmp = new Float32Array(n);
+                for (let i = 0; i < n; i++) {
+                    let a = i - radius, b = i + radius + 1; // [a, b)
+                    let sum;
+                    if (a >= 0 && b <= n) sum = prefix[b] - prefix[a];
+                    else if (a < 0) sum = prefix[b] + (total - prefix[n + a]);
+                    else sum = (prefix[n] - prefix[a]) + prefix[b - n];
+                    tmp[i] = sum / win;
+                }
+                arr.set(tmp);
+            }
+
+            // Gładki limiter z "lookahead" liczony offline i kołowo: gwarantuje |x| <= peakLimit bez twardego obcinania.
+            // Minimum kroczące (okno ±2R, kolejka monotoniczna O(n)) + 2x średnia krocząca (±R) => gładkie, trójkątne zejścia.
+            function smoothLimitLoopInPlace(x, sr, peakLimit, radiusMs) {
+                const n = x.length;
+                const R = Math.max(1, Math.round((sr * radiusMs) / 1000));
+                const W = 2 * R;
+                let any = false;
+                for (let i = 0; i < n; i++) {
+                    if (Math.abs(x[i]) > peakLimit) { any = true; break; }
+                }
+                if (!any) return;
+                const req = (i) => {
+                    const a = Math.abs(x[((i % n) + n) % n]);
+                    return a > peakLimit ? peakLimit / a : 1;
+                };
+                const g = new Float32Array(n);
+                const dqIdx = new Int32Array(n + 2 * W + 2);
+                const dqVal = new Float32Array(n + 2 * W + 2);
+                let head = 0, tail = 0;
+                for (let j = -W; j < n + W; j++) {
+                    const v = req(j);
+                    while (tail > head && dqVal[tail - 1] >= v) tail--;
+                    dqIdx[tail] = j; dqVal[tail] = v; tail++;
+                    const center = j - W;
+                    if (center >= 0) {
+                        while (dqIdx[head] < center - W) head++;
+                        g[center] = dqVal[head];
                     }
                 }
+                boxcarCircularInPlace(g, R);
+                boxcarCircularInPlace(g, R);
+                for (let i = 0; i < n; i++) x[i] *= g[i];
+            }
 
-                const rms = computePerceptualGatedRms(loopData, sr);
-                const g = targetRms / rms;
-                const buf = audioCtx.createBuffer(1, loopLen, sr);
-                const out = buf.getChannelData(0);
-                for (let i = 0; i < loopLen; i++) {
-                    out[i] = smoothSoftLimit(loopData[i] * g, 0.82, 0.98);
+            function measurePeak(x) {
+                let p = 0;
+                for (let i = 0; i < x.length; i++) {
+                    const a = Math.abs(x[i]);
+                    if (a > p) p = a;
                 }
-                return buf;
+                return Math.max(p, 1e-4);
+            }
+
+            // Bramkowane RMS bez ważenia częstotliwościowego (σ fragmentów aktywnych; pomija ciszę między „ciii”)
+            function gatedRmsPlain(x, sr) {
+                const block = Math.max(256, Math.floor(sr * 0.1));
+                const blocks = [];
+                let total = 0;
+                for (let s = 0; s < x.length; s += block) {
+                    const e = Math.min(x.length, s + block);
+                    let sum = 0;
+                    for (let i = s; i < e; i++) sum += x[i] * x[i];
+                    blocks.push(sum / (e - s));
+                    total += sum;
+                }
+                const overall = total / x.length;
+                const active = blocks.filter(v => v >= overall * 0.1);
+                const ms = active.length ? active.reduce((a, b) => a + b, 0) / active.length : overall;
+                return Math.max(1e-5, Math.sqrt(ms));
+            }
+
+            // Mastering pętli:
+            //  1) HP 32 Hz (energia, której telefon i tak nie odtworzy, a która zjada zapas), opcjonalny EQ głośnika
+            //  2) normalizacja głośności (bramkowane RMS)
+            //  3) łagodne nasycenie próbka-po-próbce: szum ma gęste, przypadkowe szczyty — miękkie zaokrąglenie
+            //     najrzadszych (>~1.7σ) zmniejsza crest factor o ~5 dB bez pompowania i bez słyszalnej zmiany barwy
+            //  4) opcjonalny filtr "sprzątający" (dla ciemnych szumów: usuwa drobne harmoniczne nasycenia)
+            //  5) gładki limiter z lookahead tylko na pojedyncze odrosłe szczyty
+            function masterLoop(raw, sr, targetRms, crest, limiterMs, speakerEq, postLowpassHz = 0) {
+                let x = filterLoop(raw, sr, 'highpass', 32, 0.707);
+                if (speakerEq) x = filterLoop(x, sr, 'peaking', 230, 0.65, 3.2);
+                const g = targetRms / computePerceptualGatedRms(x, sr);
+                for (let i = 0; i < x.length; i++) x[i] *= g;
+                // Progi nasycenia liczone względem rzeczywistego (szerokopasmowego) σ aktywnych fragmentów
+                const sigma = gatedRmsPlain(x, sr);
+                const ceil = sigma * crest;
+                const knee = ceil * 0.72;
+                for (let i = 0; i < x.length; i++) x[i] = smoothSoftLimit(x[i], knee, ceil);
+                if (postLowpassHz > 0) x = filterLoop(x, sr, 'lowpass', postLowpassHz, 0.6);
+                smoothLimitLoopInPlace(x, sr, ceil, limiterMs);
+                return { data: x, peak: measurePeak(x) };
+            }
+
+            // Zaokrągla częstotliwość tak, by w pętli zmieściła się całkowita liczba okresów (ciągłość fazy)
+            const loopFreq = (f, loopSec) => Math.max(1, Math.round(f * loopSec)) / loopSec;
+
+            function addCircular(dst, start, src, amp = 1) {
+                const n = dst.length;
+                let idx = ((start % n) + n) % n;
+                for (let k = 0; k < src.length; k++) {
+                    dst[idx] += src[k] * amp;
+                    if (++idx >= n) idx = 0;
+                }
+            }
+
+            // Krótkie wybrzmienie z gładkim końcem (bez kliku na obcięciu)
+            function makeDecayEnvelope(sr, attackSec, tauSec) {
+                const len = Math.max(8, Math.floor(sr * (attackSec + tauSec * 7)));
+                const env = new Float32Array(len);
+                const aN = Math.max(1, Math.floor(sr * attackSec));
+                for (let k = 0; k < len; k++) {
+                    const t = k / sr;
+                    const att = k < aN ? 0.5 - 0.5 * Math.cos((Math.PI * k) / aN) : 1;
+                    const dec = Math.exp(-Math.max(0, t - attackSec) / tauSec);
+                    const tailFade = k > len * 0.8 ? 0.5 + 0.5 * Math.cos((Math.PI * (k - len * 0.8)) / (len * 0.2)) : 1;
+                    env[k] = att * dec * tailFade;
+                }
+                return env;
+            }
+
+            // --- Surowe syntezy (zwracają Float32Array długości pętli, bez normalizacji) ---
+
+            // 1. BRZUCH MAMY: bicie serca z naturalną zmiennością (HRV + arytmia oddechowa), przepływ krwi, wody płodowe
+            function synthWomb(sr) {
+                const beats = 24;
+                const intervals = [];
+                const breathCycles = 7; // mama oddycha ~13-15/min
+                let tmpSum = 0;
+                for (let b = 0; b < beats; b++) {
+                    const rsa = 0.028 * Math.sin((2 * Math.PI * breathCycles * b) / beats);
+                    const iv = 0.845 + rsa + (Math.random() - 0.5) * 0.03;
+                    intervals.push(iv);
+                    tmpSum += iv;
+                }
+                const loopSec = tmpSum;
+                const n = Math.floor(sr * loopSec);
+
+                const white = makeNoise(n);
+                const amniotic = filterLoop(brownLoop(white, sr, 220), sr, 'lowpass', 260, 0.7);
+                const white2 = makeNoise(n);
+                const bloodLow = filterLoop(white2, sr, 'bandpass', 240, 1.1);
+                const bloodMid = filterLoop(white2, sr, 'bandpass', 430, 1.4);
+
+                const heart = new Float32Array(n);
+                const bloodEnv = new Float32Array(n);
+
+                const valve = (durSec, fStart, fEnd, bodyAmp, snapAmp) => {
+                    const len = Math.floor(durSec * sr * 1.25);
+                    const out = new Float32Array(len);
+                    let p1 = Math.random() * 0.3, p2 = 0, p3 = 0;
+                    for (let k = 0; k < len; k++) {
+                        const t = k / sr;
+                        const nt = t / durSec;
+                        const f = fEnd + (fStart - fEnd) * Math.exp(-nt * 5.2);
+                        p1 += (2 * Math.PI * f) / sr;
+                        p2 += (2 * Math.PI * f * 1.65) / sr;
+                        p3 += (2 * Math.PI * f * 2.35) / sr;
+                        const attack = t < 0.018 ? 0.5 - 0.5 * Math.cos((Math.PI * t) / 0.018) : 1;
+                        const decay = Math.exp(-nt * 4.6);
+                        const tail = k > len * 0.85 ? 0.5 + 0.5 * Math.cos((Math.PI * (k - len * 0.85)) / (len * 0.15)) : 1;
+                        const env = attack * decay * tail;
+                        const turb = (Math.random() * 2 - 1) * snapAmp * Math.exp(-nt * 9.0) * attack * tail;
+                        out[k] = (Math.sin(p1) + Math.sin(p2) * 0.52 + Math.sin(p3) * 0.22) * bodyAmp * env + turb;
+                    }
+                    return out;
+                };
+
+                let cursor = 0.06;
+                for (let b = 0; b < beats; b++) {
+                    const strength = 0.92 + Math.random() * 0.16;
+                    const s1 = valve(0.135 * (0.95 + Math.random() * 0.1), 108, 46, 0.95, 0.35);
+                    const s2 = valve(0.095 * (0.95 + Math.random() * 0.1), 132, 56, 0.68, 0.28);
+                    addCircular(heart, Math.floor(cursor * sr), s1, strength);
+                    addCircular(heart, Math.floor((cursor + 0.27 + Math.random() * 0.012) * sr), s2, strength);
+
+                    const ws = Math.floor((cursor + 0.05) * sr);
+                    const wd = Math.floor(0.46 * sr);
+                    for (let k = 0; k < wd; k++) {
+                        const idx = (ws + k) % n;
+                        const shape = Math.pow(Math.sin((k / wd) * Math.PI), 1.5) * strength;
+                        if (shape > bloodEnv[idx]) bloodEnv[idx] = shape;
+                    }
+                    cursor += intervals[b];
+                }
+
+                // Tłumienie przez tkanki (280 Hz: odrobinę jaśniej niż wcześniej — lepiej słychać na małym głośniku)
+                const muffled = filterLoop(heart, sr, 'lowpass', 280, 0.8);
+                const raw = new Float32Array(n);
+                for (let i = 0; i < n; i++) {
+                    const breath = 1 + 0.12 * Math.sin((2 * Math.PI * breathCycles * i) / n);
+                    const flow = (bloodLow[i] * 0.72 + bloodMid[i] * 0.38) * (0.2 + 0.8 * bloodEnv[i]);
+                    raw[i] = amniotic[i] * 0.55 * breath + flow * 0.48 + muffled[i] * 1.35;
+                }
+                return raw;
+            }
+
+            // 2. RYTMICZNE „CIII”: 6 oddechów, każdy z własną barwą (inne środki filtrów), drżeniem i długością
+            function synthShush(sr) {
+                const breaths = [
+                    { dur: 2.42, scale: 1.00, pitch: 1.00 },
+                    { dur: 2.36, scale: 0.93, pitch: 0.96 },
+                    { dur: 2.50, scale: 0.98, pitch: 1.04 },
+                    { dur: 2.38, scale: 0.90, pitch: 0.98 },
+                    { dur: 2.45, scale: 0.96, pitch: 1.02 },
+                    { dur: 2.40, scale: 0.92, pitch: 0.95 }
+                ];
+                const loopSec = breaths.reduce((a, b) => a + b.dur, 0);
+                const n = Math.floor(sr * loopSec);
+                const raw = new Float32Array(n);
+
+                // Bardzo ciche tło pokoju pomiędzy „ciii” (żeby przerwa nie była martwą ciszą)
+                const bed = filterLoop(pinkLoop(makeNoise(n), sr), sr, 'lowpass', 1800, 0.7);
+                for (let i = 0; i < n; i++) raw[i] = bed[i] * 0.05;
+
+                let offset = 0;
+                for (const br of breaths) {
+                    const iStart = Math.floor(offset * sr);
+                    const segLen = Math.floor(br.dur * sr);
+                    const preN = Math.floor(sr * 0.05);
+                    const noise = makeNoise(segLen + preN);
+                    const p = br.pitch * (0.98 + Math.random() * 0.04);
+                    const fWarm = applyBiquadOffline(noise, sr, 'bandpass', 920 * p, 1.25);
+                    const fMain = applyBiquadOffline(noise, sr, 'bandpass', 2300 * p, 1.75);
+                    const fAir = applyBiquadOffline(noise, sr, 'bandpass', 3650 * p, 2.1);
+                    // Drżenie strumienia powietrza (wolny szum < 8 Hz)
+                    const tremor = applyBiquadOffline(makeNoise(segLen + preN), sr, 'lowpass', 7, 0.7);
+                    let trRms = 0;
+                    for (let k = preN; k < tremor.length; k++) trRms += tremor[k] * tremor[k];
+                    trRms = Math.sqrt(trRms / segLen) || 1;
+
+                    const on = 0.12 + Math.random() * 0.04;
+                    const rise = 0.20 + Math.random() * 0.05;
+                    const hold = 0.80 + Math.random() * 0.12;
+                    const fall = 0.62 + Math.random() * 0.10;
+                    for (let k = 0; k < segLen; k++) {
+                        const tc = k / sr;
+                        let env = 0;
+                        if (tc >= on && tc < on + rise) env = 0.5 - 0.5 * Math.cos((Math.PI * (tc - on)) / rise);
+                        else if (tc >= on + rise && tc < on + rise + hold) env = 1.0 - 0.14 * ((tc - on - rise) / hold);
+                        else if (tc >= on + rise + hold && tc < on + rise + hold + fall) {
+                            const u = (tc - on - rise - hold) / fall;
+                            env = 0.86 * Math.pow(Math.cos(u * Math.PI * 0.5), 1.6);
+                        }
+                        if (env <= 0) continue;
+                        const j = k + preN;
+                        const tr = 1 + 0.09 * (tremor[j] / trRms);
+                        const airAmt = tc < on + 0.48 ? 0.36 : 0.24;
+                        raw[(iStart + k) % n] += (fWarm[j] * 0.5 + fMain[j] * 0.95 + fAir[j] * airAmt) * env * br.scale * tr;
+                    }
+                    offset += br.dur;
+                }
+                return raw;
+            }
+
+            // 3. SUSZARKA: szeroki pęd powietrza + rezonanse tuby + cichy, lekko pływający szum silnika
+            function synthDryer(sr) {
+                const loopSec = 24;
+                const n = Math.floor(sr * loopSec);
+                const white = makeNoise(n);
+                let air = filterLoop(white, sr, 'lowpass', 10500, 0.707);
+                air = filterLoop(air, sr, 'highpass', 90, 0.707);
+                const tube1 = filterLoop(white, sr, 'bandpass', 540, 1.6);
+                const tube2 = filterLoop(white, sr, 'bandpass', 1750, 1.9);
+
+                const f0 = loopFreq(287, loopSec);
+                const wobF = loopFreq(0.37, loopSec);
+                const flutF = loopFreq(0.11, loopSec);
+                const raw = new Float32Array(n);
+                let ph = 0;
+                for (let i = 0; i < n; i++) {
+                    const t = i / sr;
+                    // Modulacja częstotliwości o całkowitej liczbie okresów => całka = 0 => faza wraca do zera
+                    const f = f0 * (1 + 0.004 * Math.sin(2 * Math.PI * wobF * t));
+                    ph += (2 * Math.PI * f) / sr;
+                    const motor = Math.sin(ph) * 0.6 + Math.sin(2 * ph) * 0.3 + Math.sin(3 * ph + 0.7) * 0.12;
+                    const flutter = 1 + 0.025 * Math.sin(2 * Math.PI * flutF * t);
+                    raw[i] = (air[i] * 0.72 + tube1[i] * 0.34 + tube2[i] * 0.24) * flutter + motor * 0.018;
+                }
+                return raw;
+            }
+
+            // 4. SZUM RÓŻOWY: czysty 1/f, łagodnie zaokrąglona góra
+            function synthPink(sr) {
+                const loopSec = 24;
+                const n = Math.floor(sr * loopSec);
+                return filterLoop(pinkLoop(makeNoise(n), sr), sr, 'lowpass', 7500, 0.6);
+            }
+
+            // 5. GŁĘBOKI OCEAN: ciepły brązowy bas + nieregularne fale (narastanie, załamanie, spłukiwanie piany)
+            function synthOcean(sr) {
+                const loopSec = 40;
+                const n = Math.floor(sr * loopSec);
+                const base = filterLoop(brownLoop(makeNoise(n), sr, 22), sr, 'lowpass', 700, 0.7);
+                // Delikatne nasycenie harmoniczne: bas słyszalny też na głośniku telefonu
+                let bRms = 0;
+                for (let i = 0; i < n; i++) bRms += base[i] * base[i];
+                bRms = Math.sqrt(bRms / n) || 1;
+                for (let i = 0; i < n; i++) base[i] = Math.tanh((base[i] / bRms) * 0.5);
+
+                // Nieregularny rozkład fal: 6 fal w 40 s (ok. 5.5-8.5 s odstępu)
+                const gaps = [7.2, 9.4, 6.6, 8.8, 7.0, 9.0]; // skalowane do długości pętli
+                const gScale = loopSec / gaps.reduce((a, b) => a + b, 0);
+                const swell = new Float32Array(n);
+                let t0 = 0;
+                for (const gap of gaps) {
+                    const g = gap * gScale;
+                    const amp = 0.75 + Math.random() * 0.25;
+                    const rise = 2.2 + Math.random() * 1.0;
+                    const decay = 2.6 + Math.random() * 1.6;
+                    const start = Math.floor(t0 * sr);
+                    const len = Math.floor((rise + decay * 2.2) * sr);
+                    for (let k = 0; k < len; k++) {
+                        const t = k / sr;
+                        let e;
+                        if (t < rise) e = Math.pow(Math.sin((t / rise) * Math.PI * 0.5), 2);
+                        else e = Math.exp(-(t - rise) / decay);
+                        if (k > len * 0.85) e *= 0.5 + 0.5 * Math.cos((Math.PI * (k - len * 0.85)) / (len * 0.15));
+                        const idx = (start + k) % n;
+                        swell[idx] = Math.max(swell[idx], e * amp);
+                    }
+                    t0 += g;
+                }
+
+                // Spłukiwanie: różowy szum przez filtr, którego częstotliwość otwiera się wraz z falą
+                const washSrc = pinkLoop(makeNoise(n), sr);
+                const cutoff = new Float32Array(n);
+                for (let i = 0; i < n; i++) cutoff[i] = 260 + 1500 * swell[i] * swell[i];
+                const wash = svfLowpassLoopTV(washSrc, sr, cutoff, 0.6);
+
+                const raw = new Float32Array(n);
+                for (let i = 0; i < n; i++) {
+                    const s = swell[i];
+                    raw[i] = base[i] * (0.55 + 0.35 * s) + wash[i] * (0.25 + 1.6 * s);
+                }
+                return raw;
+            }
+
+            // 6. DESZCZ ZA OKNEM: tło ulewy + gęsta tekstura drobnych kropel + rzadkie bliższe krople o parapet
+            function synthRain(sr) {
+                const loopSec = 24;
+                const n = Math.floor(sr * loopSec);
+                const white = makeNoise(n);
+                const bedLow = filterLoop(white, sr, 'bandpass', 950, 0.65);
+                const bedHigh = filterLoop(white, sr, 'bandpass', 2850, 0.85);
+                const intF1 = loopFreq(0.09, loopSec), intF2 = loopFreq(0.23, loopSec);
+
+                // Drobne krople: krótkie impulsy szumu (tekstura „szelestu”)
+                const ticks = new Float32Array(n);
+                const numTicks = Math.floor(loopSec * 90);
+                for (let d = 0; d < numTicks; d++) {
+                    const tau = 0.0006 + Math.random() * 0.0022;
+                    const env = makeDecayEnvelope(sr, 0.0003, tau);
+                    const amp = 0.04 + Math.pow(Math.random(), 2.5) * 0.22;
+                    const burst = new Float32Array(env.length);
+                    for (let k = 0; k < env.length; k++) burst[k] = (Math.random() * 2 - 1) * env[k];
+                    addCircular(ticks, Math.floor(Math.random() * n), burst, amp);
+                }
+                const ticksF = filterLoop(ticks, sr, 'bandpass', 3200, 0.55);
+
+                // Bliższe krople: stuknięcie + krótki „bąbelek” (rezonans Minnaerta) z gładkim wybrzmieniem
+                const drops = new Float32Array(n);
+                const numDrops = Math.floor(loopSec * 3.2);
+                for (let d = 0; d < numDrops; d++) {
+                    const f = 900 + Math.pow(Math.random(), 1.4) * 2600;
+                    const tau = 0.004 + Math.random() * 0.006;
+                    const env = makeDecayEnvelope(sr, 0.0015, tau);
+                    const amp = 0.03 + Math.pow(Math.random(), 2.2) * 0.09;
+                    const dropBuf = new Float32Array(env.length);
+                    let ph = 0;
+                    for (let k = 0; k < env.length; k++) {
+                        const fi = f * (1 + 0.18 * Math.min(1, k / env.length));
+                        ph += (2 * Math.PI * fi) / sr;
+                        dropBuf[k] = (Math.sin(ph) * 0.6 + (Math.random() * 2 - 1) * 0.4) * env[k];
+                    }
+                    addCircular(drops, Math.floor(Math.random() * n), dropBuf, amp);
+                }
+                const dropsF = filterLoop(drops, sr, 'lowpass', 6000, 0.7);
+
+                const raw = new Float32Array(n);
+                for (let i = 0; i < n; i++) {
+                    const t = i / sr;
+                    const intensity = 0.9 + 0.06 * Math.sin(2 * Math.PI * intF1 * t) + 0.04 * Math.sin(2 * Math.PI * intF2 * t + 1.3);
+                    raw[i] = (bedLow[i] * 0.62 + bedHigh[i] * 0.42 + ticksF[i] * 1.1) * intensity + dropsF[i];
+                }
+                return raw;
+            }
+
+            const BUILTIN_SYNTHS = {
+                womb:  { fn: synthWomb,  rms: TARGET_RMS * 1.04, crest: 2.1, limMs: 8, postLp: 2000 },
+                shush: { fn: synthShush, rms: TARGET_RMS * 1.05, crest: 2.4, limMs: 3 },
+                white: { fn: synthDryer, rms: TARGET_RMS * 0.96, crest: 2.4, limMs: 1.5 },
+                pink:  { fn: synthPink,  rms: TARGET_RMS,        crest: 2.4, limMs: 2 },
+                brown: { fn: synthOcean, rms: TARGET_RMS * 1.04, crest: 2.5, limMs: 5, postLp: 2600 },
+                rain:  { fn: synthRain,  rms: TARGET_RMS * 0.98, crest: 2.5, limMs: 1.5 }
+            };
+
+            function getBuiltinLoopData(type, sr, speakerEq) {
+                const key = `${type}|${sr}|${speakerEq ? 1 : 0}`;
+                if (builtinDataCache.has(key)) {
+                    const hit = builtinDataCache.get(key);
+                    builtinDataCache.delete(key);
+                    builtinDataCache.set(key, hit); // LRU
+                    return hit;
+                }
+                const spec = BUILTIN_SYNTHS[type] || BUILTIN_SYNTHS.pink;
+                const raw = spec.fn(sr);
+                const res = masterLoop(raw, sr, spec.rms, spec.crest, spec.limMs, speakerEq, spec.postLp || 0);
+                builtinDataCache.set(key, res);
+                while (builtinDataCache.size > BUILTIN_CACHE_MAX) {
+                    builtinDataCache.delete(builtinDataCache.keys().next().value);
+                }
+                return res;
+            }
+
+            // Synteza pętli trwa chwilę (na telefonie ~0.5-1.5 s), więc przygotowujemy wybrany dźwięk w tle,
+            // zanim użytkownik naciśnie "Graj".
+            let pregenTimer = null;
+            function schedulePregenerate() {
+                if (pregenTimer) clearTimeout(pregenTimer);
+                pregenTimer = setTimeout(() => {
+                    pregenTimer = null;
+                    const run = () => {
+                        const id = state.selectedSound;
+                        if (!BUILTIN_SYNTHS[id] || state.isPlaying || state.isRecordingCustomSound) return;
+                        const sr = (audioCtx && audioCtx.state !== 'closed') ? audioCtx.sampleRate : 48000;
+                        try { getBuiltinLoopData(id, sr, state.speakerBoost); } catch (e) {}
+                    };
+                    if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 3000 });
+                    else run();
+                }, 700);
             }
 
             function getNormalizedBuiltinBuffer(type) {
-                if (builtinBufferCache[type] && builtinBufferCache[type].sampleRate === audioCtx.sampleRate) {
-                    return builtinBufferCache[type];
-                }
-
                 const sr = audioCtx.sampleRate;
-
-                // 1. REALISTYCZNY „BRZUCH MAMY” (8 uderzeń ~71 BPM z mikro-zmiennością rytmu, zastawki przez tkanki + przepływ krwi Doppler + wody płodowe)
-                if (type === 'womb') {
-                    const beatIntervals = [0.85, 0.86, 0.84, 0.87, 0.85, 0.84, 0.86, 0.85]; // suma 6.82 s, naturalny żywy puls
-                    const totalSec = beatIntervals.reduce((a, b) => a + b, 0);
-                    const extraFade = 0.25;
-                    const len = Math.floor(sr * (totalSec + extraFade));
-
-                    // Szum bazowy do wód płodowych i przepływu krwi
-                    const white = new Float32Array(len);
-                    for (let i = 0; i < len; i++) white[i] = Math.random() * 2 - 1;
-
-                    // Głębokie wody płodowe (< 240 Hz)
-                    let brownState = 0;
-                    const brown = new Float32Array(len);
-                    for (let i = 0; i < len; i++) {
-                        brownState = (brownState + 0.03 * white[i]) / 1.03;
-                        brown[i] = brownState;
-                    }
-                    const amnioticBed = applyBiquadOffline(brown, sr, 'lowpass', 230, 0.75);
-
-                    // Pasmo przepływu krwi w tętnicach macicznych / pępowinie (Doppler whoosh 190 - 520 Hz)
-                    const bloodBandLow = applyBiquadOffline(white, sr, 'bandpass', 240, 1.1);
-                    const bloodBandMid = applyBiquadOffline(white, sr, 'bandpass', 430, 1.4);
-
-                    // Surowy tor akustyczny zastawek serca (S1 Lub + S2 Dub), który potem przepuścimy przez filtr tkanek brzucha
-                    const heartRaw = new Float32Array(len);
-                    const bloodEnv = new Float32Array(len);
-
-                    const addValveSound = (startSec, durSec, fStart, fEnd, bodyAmp, snapAmp) => {
-                        const iStart = Math.floor(startSec * sr);
-                        const iDur = Math.floor(durSec * sr);
-                        let ph1 = 0, ph2 = 0, ph3 = 0;
-                        for (let k = 0; k < iDur; k++) {
-                            const idx = (iStart + k) % len;
-                            const t = k / sr;
-                            const normT = t / durSec;
-                            // Opadająca częstotliwość napinanej tkanki zastawki i mięśnia sercowego
-                            const f = fEnd + (fStart - fEnd) * Math.exp(-normT * 5.2);
-                            ph1 += (2 * Math.PI * f) / sr;
-                            ph2 += (2 * Math.PI * f * 1.65) / sr;
-                            ph3 += (2 * Math.PI * f * 2.35) / sr;
-
-                            // Miękka obwiednia bez ostrego kliku
-                            const attack = Math.sin(Math.min(1, t / 0.018) * Math.PI * 0.5);
-                            const decay = Math.exp(-normT * 4.6);
-                            const env = attack * decay;
-
-                            // Krótki impuls turbulencji krwi przy zamykaniu zastawki
-                            const tissueTurbulence = white[idx] * snapAmp * Math.exp(-normT * 9.0) * attack;
-                            // Ciepłe składowe 55-185 Hz słyszalne również na małym głośniku iPhone'a
-                            const tonal = (Math.sin(ph1) * 1.0 + Math.sin(ph2) * 0.52 + Math.sin(ph3) * 0.22) * bodyAmp * env;
-                            heartRaw[idx] += tonal + tissueTurbulence;
-                        }
-                    };
-
-                    let cursorSec = 0.06;
-                    // Renderujemy 9 uderzeń, aby zakładka pętli miała ciągłość
-                    for (let b = 0; b < beatIntervals.length + 1; b++) {
-                        const interval = beatIntervals[b % beatIntervals.length];
-                        if (cursorSec >= totalSec + extraFade - 0.1) break;
-
-                        // S1 ("Lub" — zamknięcie zastawek przedsionkowo-komorowych: szersze, głębsze, miękkie)
-                        addValveSound(cursorSec, 0.135, 108, 46, 0.95, 0.35);
-
-                        // S2 ("Dub" — zamknięcie zastawek półksiężycowatych po ~0.27 s: krótsze, nieco wyższe)
-                        addValveSound(cursorSec + 0.275, 0.095, 132, 56, 0.68, 0.28);
-
-                        // Fala przepływu krwi (skurczowy szum naczyniowy narastający między S1 a S2)
-                        const whooshStart = Math.floor((cursorSec + 0.05) * sr);
-                        const whooshDur = Math.floor(0.46 * sr);
-                        for (let k = 0; k < whooshDur; k++) {
-                            const idx = (whooshStart + k) % len;
-                            const p = k / whooshDur;
-                            const wShape = Math.pow(Math.sin(p * Math.PI), 1.5);
-                            bloodEnv[idx] = Math.max(bloodEnv[idx], wShape);
-                        }
-
-                        cursorSec += interval;
-                    }
-
-                    // Tłumienie przez ścianę mięśnia i wody płodowe (filtr dolnoprzepustowy 235 Hz na biciu serca)
-                    const muffledHeart = applyBiquadOffline(heartRaw, sr, 'lowpass', 235, 0.85);
-
-                    const raw = new Float32Array(len);
-                    for (let i = 0; i < len; i++) {
-                        const flow = (bloodBandLow[i] * 0.72 + bloodBandMid[i] * 0.38) * (0.20 + 0.80 * bloodEnv[i]);
-                        raw[i] = amnioticBed[i] * 0.55 + flow * 0.48 + muffledHeart[i] * 1.35;
-                    }
-
-                    const buf = crossfadeSeamlessBuffer(raw, sr, extraFade, TARGET_RMS * 1.04);
-                    builtinBufferCache[type] = buf;
-                    return buf;
-                }
-
-                // 2. RYTMICZNE „CIII... CIII...” (4 zróżnicowane, naturalne oddechy rodzica = 9.6 s pętli)
-                if (type === 'shush') {
-                    const breaths = [
-                        { dur: 2.42, scale: 1.00, pitch: 1.00 },
-                        { dur: 2.36, scale: 0.92, pitch: 0.97 },
-                        { dur: 2.46, scale: 0.97, pitch: 1.02 },
-                        { dur: 2.38, scale: 0.90, pitch: 0.98 }
-                    ];
-                    const totalSec = breaths.reduce((a, b) => a + b.dur, 0);
-                    const len = Math.floor(sr * totalSec);
-                    const noise = new Float32Array(len);
-                    for (let i = 0; i < len; i++) noise[i] = Math.random() * 2 - 1;
-
-                    const fWarm = applyBiquadOffline(noise, sr, 'bandpass', 920, 1.25);
-                    const fMain = applyBiquadOffline(noise, sr, 'bandpass', 2300, 1.75);
-                    const fAir  = applyBiquadOffline(noise, sr, 'bandpass', 3650, 2.1);
-
-                    const raw = new Float32Array(len);
-                    let offsetSec = 0;
-
-                    for (const br of breaths) {
-                        const iStart = Math.floor(offsetSec * sr);
-                        const iEnd = Math.min(len, Math.floor((offsetSec + br.dur) * sr));
-                        for (let i = iStart; i < iEnd; i++) {
-                            const tc = (i - iStart) / sr;
-                            let env = 0;
-                            if (tc >= 0.14 && tc < 0.36) {
-                                env = Math.sin(((tc - 0.14) / 0.22) * Math.PI * 0.5);
-                            } else if (tc >= 0.36 && tc < 1.18) {
-                                env = 1.0 - 0.14 * ((tc - 0.36) / 0.82);
-                            } else if (tc >= 1.18 && tc < 1.82) {
-                                env = 0.86 * Math.pow(Math.cos(((tc - 1.18) / 0.64) * Math.PI * 0.5), 1.6);
-                            }
-                            const airAmt = (tc >= 0.14 && tc < 0.62) ? 0.36 : 0.24;
-                            raw[i] = (fWarm[i] * 0.50 + fMain[i] * 0.95 * br.pitch + fAir[i] * airAmt) * env * br.scale + fWarm[i] * 0.012;
-                        }
-                        offsetSec += br.dur;
-                    }
-
-                    const rms = computePerceptualGatedRms(raw, sr);
-                    const g = (TARGET_RMS * 1.05) / rms;
-                    const shushBuf = audioCtx.createBuffer(1, len, sr);
-                    const out = shushBuf.getChannelData(0);
-                    for (let i = 0; i < len; i++) out[i] = smoothSoftLimit(raw[i] * g, 0.82, 0.98);
-
-                    builtinBufferCache[type] = shushBuf;
-                    return shushBuf;
-                }
-
-                // 3. SUSZARKA / BIAŁY (szerokie, jasne pasmo do 10.5 kHz + ciepły rezonans pędu powietrza w tubie suszarki)
-                if (type === 'white') {
-                    const len = Math.floor(sr * 8.4);
-                    const white = new Float32Array(len);
-                    for (let i = 0; i < len; i++) white[i] = Math.random() * 2 - 1;
-
-                    const brightAir = applyBiquadOffline(white, sr, 'lowpass', 10500, 0.707);
-                    const tubeBody1 = applyBiquadOffline(white, sr, 'bandpass', 540, 1.6);
-                    const tubeBody2 = applyBiquadOffline(white, sr, 'bandpass', 1750, 1.9);
-
-                    const raw = new Float32Array(len);
-                    for (let i = 0; i < len; i++) {
-                        raw[i] = brightAir[i] * 0.72 + tubeBody1[i] * 0.34 + tubeBody2[i] * 0.24;
-                    }
-
-                    const buf = crossfadeSeamlessBuffer(raw, sr, 0.4, TARGET_RMS * 0.96);
-                    builtinBufferCache[type] = buf;
-                    return buf;
-                }
-
-                // 4. SZUM RÓŻOWY (czysty, jedwabisty opad 1/f do 6.5 kHz — środek pomiędzy jasną suszarką a ciemnym oceanem)
-                if (type === 'pink') {
-                    const len = Math.floor(sr * 8.4);
-                    const pink = new Float32Array(len);
-                    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-                    for (let i = 0; i < len; i++) {
-                        const w = Math.random() * 2 - 1;
-                        b0 = 0.99886 * b0 + w * 0.0555179;
-                        b1 = 0.99332 * b1 + w * 0.0750759;
-                        b2 = 0.96900 * b2 + w * 0.1538520;
-                        b3 = 0.86650 * b3 + w * 0.3104856;
-                        b4 = 0.55000 * b4 + w * 0.5329522;
-                        b5 = -0.7616 * b5 - w * 0.0168980;
-                        pink[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.08;
-                        b6 = w * 0.115926;
-                    }
-                    const silky = applyBiquadOffline(pink, sr, 'lowpass', 6500, 0.707);
-                    const buf = crossfadeSeamlessBuffer(silky, sr, 0.4, TARGET_RMS);
-                    builtinBufferCache[type] = buf;
-                    return buf;
-                }
-
-                // 5. GŁĘBOKI OCEAN / BRĄZOWY (ciemny bas < 650 Hz z nasyceniem harmonicznym dla głośnika telefonu + spokojne 10-s fale)
-                if (type === 'brown') {
-                    const oceanCycleSec = 10.0;
-                    const extraFade = 0.5;
-                    const len = Math.floor(sr * (oceanCycleSec + extraFade));
-                    const raw = new Float32Array(len);
-                    let lastOut = 0;
-
-                    for (let i = 0; i < len; i++) {
-                        const w = Math.random() * 2 - 1;
-                        lastOut = (lastOut + 0.022 * w) / 1.022;
-                        // Delikatna saturacja wzbogaca pasmo 110-260 Hz bez ostrej góry
-                        const warmBass = Math.tanh(lastOut * 3.2);
-                        raw[i] = warmBass;
-                    }
-
-                    const deepFiltered = applyBiquadOffline(raw, sr, 'lowpass', 620, 0.75);
-                    for (let i = 0; i < len; i++) {
-                        const t = i / sr;
-                        // Łagodne kołysanie fal oceanu (dokładny okres 10.0 s zapewnia gładką pętlę)
-                        const swell = 0.82 + 0.18 * Math.sin((2 * Math.PI * t) / oceanCycleSec);
-                        deepFiltered[i] *= swell;
-                    }
-
-                    const buf = crossfadeSeamlessBuffer(deepFiltered, sr, extraFade, TARGET_RMS * 1.04);
-                    builtinBufferCache[type] = buf;
-                    return buf;
-                }
-
-                // 6. DESZCZ ZA OKNEM (miękkie tło ulewy + setki losowych, realistycznych mikro-kropli wody w pętli 10.4 s)
-                if (type === 'rain') {
-                    const len = Math.floor(sr * 10.5);
-                    const white = new Float32Array(len);
-                    for (let i = 0; i < len; i++) white[i] = Math.random() * 2 - 1;
-
-                    // Tło jednostajnego deszczu o profilowanym widmie wody (600 - 4800 Hz)
-                    const rainBedLow = applyBiquadOffline(white, sr, 'bandpass', 950, 0.65);
-                    const rainBedHigh = applyBiquadOffline(white, sr, 'bandpass', 2850, 0.85);
-
-                    const raw = new Float32Array(len);
-                    for (let i = 0; i < len; i++) {
-                        const t = i / sr;
-                        const breeze = 0.90 + 0.10 * Math.sin((2 * Math.PI * t) / 10.0);
-                        raw[i] = (rainBedLow[i] * 0.62 + rainBedHigh[i] * 0.42) * breeze;
-                    }
-
-                    // Dogrywamy ~240 miękkich kropel deszczu uderzających o parapet i liście
-                    const numDrops = 240;
-                    for (let d = 0; d < numDrops; d++) {
-                        const pos = Math.floor(Math.random() * (len - Math.floor(sr * 0.05)));
-                        const dropFreq = 850 + Math.pow(Math.random(), 1.4) * 2900; // 850 - 3750 Hz
-                        const dropAmp = 0.025 + Math.pow(Math.random(), 2.2) * 0.095; // większość cichych w tle, kilka bliższych
-                        const dropDur = Math.floor(sr * (0.012 + Math.random() * 0.018));
-                        let ph = 0;
-                        for (let k = 0; k < dropDur; k++) {
-                            const t = k / sr;
-                            // Kropla wody lekko podnosi częstotliwość przy oderwaniu bąbelka powietrza
-                            const fInst = dropFreq * (1 + 0.18 * (k / dropDur));
-                            ph += (2 * Math.PI * fInst) / sr;
-                            const env = Math.sin(Math.min(1, k / (sr * 0.002)) * Math.PI * 0.5) * Math.exp(-t * 170);
-                            raw[pos + k] += (Math.sin(ph) * 0.7 + white[pos + k] * 0.3) * dropAmp * env;
-                        }
-                    }
-
-                    const buf = crossfadeSeamlessBuffer(raw, sr, 0.5, TARGET_RMS * 0.98);
-                    builtinBufferCache[type] = buf;
-                    return buf;
-                }
-
-                return audioCtx.createBuffer(1, sr, sr);
+                const key = `${type}|${state.speakerBoost ? 1 : 0}`;
+                const cached = builtinBufferCache[key];
+                if (cached && cached.sampleRate === sr) return cached;
+                const { data, peak } = getBuiltinLoopData(type, sr, state.speakerBoost);
+                const buf = audioCtx.createBuffer(1, data.length, sr);
+                buf.copyToChannel(data, 0);
+                buf.szPeak = peak;
+                builtinBufferCache = { [key]: buf }; // trzymamy tylko bieżący bufor (oszczędność RAM)
+                return buf;
             }
 
-            function cleanupAudioNodes() {
+            // --- TOR WYJŚCIOWY: źródło -> xfade -> fade -> poziom -> wyjście (bez kompresora i clippera) ---
+            // Szczyt bufora jest znany z masteringu, więc wzmocnienie można ograniczyć matematycznie:
+            // próbki nigdy nie przekroczą OUTPUT_CEILING, a w torze nie ma żadnego przetwarzania nieliniowego.
+            const SOURCE_XFADE_SEC = 0.25;
+
+            function computeOutputGain() {
+                const balance = state.soundBalances[state.selectedSound] ?? 1.0;
+                const raw = Math.max(0, state.volume * state.preamp * balance);
+                const cap = OUTPUT_CEILING / Math.max(1e-3, currentBufferPeak);
+                // Liniowo w dole skali, łagodnie wchodzi w sufit (bez progu, bez przesteru)
+                return raw / Math.pow(1 + Math.pow(raw / cap, 4), 0.25);
+            }
+
+            function isOutputAtCeiling() {
+                const balance = state.soundBalances[state.selectedSound] ?? 1.0;
+                const raw = state.volume * state.preamp * balance;
+                return raw > 0.9 * (OUTPUT_CEILING / Math.max(1e-3, currentBufferPeak));
+            }
+
+            function applyOutputLevel(timeConst = 0.06) {
+                if (!audioCtx || !masterGain) return;
+                masterGain.gain.setTargetAtTime(computeOutputGain(), audioCtx.currentTime, timeConst);
+            }
+
+            function retireSourceNodes(nodes, fadeSec) {
+                if (!nodes.length) return;
+                const canFade = fadeSec > 0 && audioCtx && audioCtx.state === 'running';
+                if (!canFade) {
+                    nodes.forEach(node => {
+                        try { if (node.stop) node.stop(); } catch (e) {}
+                        try { node.disconnect(); } catch (e) {}
+                    });
+                    return;
+                }
+                const now = audioCtx.currentTime;
+                nodes.forEach(node => {
+                    if (node.gain) {
+                        try {
+                            node.gain.cancelScheduledValues(now);
+                            node.gain.setValueAtTime(node.gain.value, now);
+                            node.gain.linearRampToValueAtTime(0, now + fadeSec);
+                        } catch (e) {}
+                    }
+                    if (node.stop) {
+                        try { node.stop(now + fadeSec + 0.03); } catch (e) {}
+                    }
+                });
+                setTimeout(() => {
+                    nodes.forEach(node => { try { node.disconnect(); } catch (e) {} });
+                }, (fadeSec + 0.2) * 1000);
+            }
+
+            // fadeSec > 0: krótkie wyciszenie zamiast twardego ucięcia (twarde ucięcie szumu = "pyknięcie")
+            function cleanupAudioNodes(fadeSec = 0) {
                 if (playbackWatchdogId) {
                     clearTimeout(playbackWatchdogId);
                     playbackWatchdogId = null;
                 }
-                activeNodes.forEach(node => {
-                    try { if (node.stop) node.stop(); } catch (e) {}
-                    try { node.disconnect(); } catch (e) {}
-                });
+                const oldSources = activeNodes;
                 activeNodes = [];
-                [soundBalanceNode, masterGain, preampNode, speakerEqNode, compressorNode, clipperNode].forEach(n => {
-                    if (n) {
-                        try { n.disconnect(); } catch (e) {}
-                    }
+                const oldChain = [fadeGain, masterGain].filter(Boolean);
+                fadeGain = masterGain = null;
+
+                const canFade = fadeSec > 0 && audioCtx && audioCtx.state === 'running' && oldChain.length;
+                if (!canFade) {
+                    retireSourceNodes(oldSources, 0);
+                    oldChain.forEach(n => { try { n.disconnect(); } catch (e) {} });
+                    return;
+                }
+                const now = audioCtx.currentTime;
+                const fg = oldChain[0];
+                try {
+                    fg.gain.cancelScheduledValues(now);
+                    fg.gain.setValueAtTime(fg.gain.value, now);
+                    fg.gain.linearRampToValueAtTime(0, now + fadeSec);
+                } catch (e) {}
+                oldSources.forEach(node => {
+                    if (node.stop) { try { node.stop(now + fadeSec + 0.03); } catch (e) {} }
                 });
-                soundBalanceNode = masterGain = preampNode = speakerEqNode = compressorNode = clipperNode = null;
+                setTimeout(() => {
+                    oldSources.concat(oldChain).forEach(n => { try { n.disconnect(); } catch (e) {} });
+                }, (fadeSec + 0.2) * 1000);
             }
 
             function buildOutputChain(now) {
-                soundBalanceNode = audioCtx.createGain();
-                soundBalanceNode.gain.value = state.soundBalances[state.selectedSound] ?? 1.0;
+                fadeGain = audioCtx.createGain();
+                fadeGain.gain.setValueAtTime(0, now);
+                fadeGain.gain.linearRampToValueAtTime(1, now + 1.2);
 
                 masterGain = audioCtx.createGain();
-                const initialGain = Math.max(0.02, state.volume * 0.15);
-                masterGain.gain.setValueAtTime(initialGain, now);
-                masterGain.gain.linearRampToValueAtTime(state.volume, now + 1.5);
+                masterGain.gain.value = computeOutputGain();
 
-                preampNode = audioCtx.createGain();
-                preampNode.gain.value = state.preamp;
+                fadeGain.connect(masterGain);
+                masterGain.connect(audioCtx.destination);
+                return fadeGain;
+            }
 
-                // Łagodne, niskie podbicie ciepła głośnika (230 Hz zamiast 340 Hz), aby nie upodabniać do siebie różnych szumów
-                speakerEqNode = audioCtx.createBiquadFilter();
-                speakerEqNode.type = 'peaking';
-                speakerEqNode.frequency.value = 230;
-                speakerEqNode.Q.value = 0.65;
-                speakerEqNode.gain.value = state.speakerBoost ? 3.2 : 0.0;
+            function getCustomPlaybackBuffer(customObj) {
+                const wantEq = !!state.speakerBoost;
+                if (customObj.audioBuffer && customObj.audioBuffer.sampleRate === customObj.sampleRate && customObj.audioBufferEq === wantEq && customObj.audioBuffer.szPeak) {
+                    return customObj.audioBuffer;
+                }
+                const pcm = customObj.pcmInt16;
+                let data = new Float32Array(pcm.length);
+                for (let i = 0; i < pcm.length; i++) data[i] = pcm[i] / 32768.0;
+                if (wantEq) data = filterLoop(data, customObj.sampleRate, 'peaking', 230, 0.65, 3.2);
+                if (!audioCtx || audioCtx.state === 'closed') createFreshAudioContext();
+                const buf = audioCtx.createBuffer(1, data.length, customObj.sampleRate);
+                buf.copyToChannel(data, 0);
+                buf.szPeak = measurePeak(data);
+                customObj.audioBuffer = buf;
+                customObj.audioBufferEq = wantEq;
+                return buf;
+            }
 
-                compressorNode = audioCtx.createDynamicsCompressor();
-                compressorNode.threshold.value = -2.5;
-                compressorNode.knee.value = 6.0;
-                compressorNode.ratio.value = 12.0;
-                compressorNode.attack.value = 0.004;
-                compressorNode.release.value = 0.16;
+            function getPlaybackBufferFor(soundId) {
+                if (soundId.startsWith('custom_')) {
+                    const customObj = state.customSounds.find(s => s.id === soundId);
+                    return customObj ? getCustomPlaybackBuffer(customObj) : null;
+                }
+                return getNormalizedBuiltinBuffer(soundId);
+            }
 
-                clipperNode = audioCtx.createWaveShaper();
-                clipperNode.curve = makeTransparentLimiterCurve();
-                clipperNode.oversample = '2x';
+            // Na czas przenikania poziom liczymy dla głośniejszej z dwóch pętli (suma z wagami g1+g2=1 nie przekroczy
+            // wtedy sufitu), a po przenikaniu płynnie wracamy do poziomu nowej pętli.
+            let peakSettleTimer = null;
+            function switchBufferPeak(newPeak) {
+                if (peakSettleTimer) { clearTimeout(peakSettleTimer); peakSettleTimer = null; }
+                const prev = currentBufferPeak;
+                if (!masterGain || !(newPeak < prev)) {
+                    currentBufferPeak = newPeak;
+                    applyOutputLevel(0.01);
+                    return;
+                }
+                // nowa pętla ma niższy szczyt (=> wyższe dopuszczalne wzmocnienie): podnosimy dopiero po przenikaniu
+                peakSettleTimer = setTimeout(() => {
+                    peakSettleTimer = null;
+                    currentBufferPeak = newPeak;
+                    applyOutputLevel(0.12);
+                    updateVolumeLabelUI();
+                }, (SOURCE_XFADE_SEC + 0.05) * 1000);
+            }
 
-                soundBalanceNode.connect(masterGain);
-                masterGain.connect(preampNode);
-                preampNode.connect(speakerEqNode);
-                speakerEqNode.connect(compressorNode);
-                compressorNode.connect(clipperNode);
-                clipperNode.connect(audioCtx.destination);
+            // Nowe źródło na istniejącym torze, z płynnym przenikaniem od poprzedniego (zmiana szumu / EQ bez pyknięcia)
+            function startSourceOnChain(buffer) {
+                const now = audioCtx.currentTime;
+                const src = audioCtx.createBufferSource();
+                src.buffer = buffer;
+                src.loop = true;
+                const xf = audioCtx.createGain();
+                xf.gain.setValueAtTime(0, now);
+                xf.gain.linearRampToValueAtTime(1, now + SOURCE_XFADE_SEC);
+                src.connect(xf);
+                xf.connect(fadeGain);
+                src.start(now);
 
-                return soundBalanceNode;
+                retireSourceNodes(activeNodes, SOURCE_XFADE_SEC);
+                activeNodes = [src, xf];
+            }
+
+            function refreshPlayingBuffer() {
+                if (!state.isPlaying || !audioCtx || !fadeGain) return;
+                const buf = getPlaybackBufferFor(state.selectedSound);
+                if (!buf) return;
+                switchBufferPeak(buf.szPeak || 1);
+                startSourceOnChain(buf);
+                updateVolumeLabelUI();
             }
 
             async function startSound(customMinutes = null, isRetry = false) {
@@ -3386,6 +4238,7 @@
                 if (state.isListening) stopListeningLoopOnly();
 
                 releaseMicIfUnused();
+                setMicMonitoring(false);
                 updateIosAudioSessionMode(state.autoListen);
 
                 if (!audioCtx || audioCtx.state === 'closed') {
@@ -3395,43 +4248,42 @@
                     try { await audioCtx.resume(); } catch (e) {}
                 }
 
-                cleanupAudioNodes();
+                let soundId = state.selectedSound;
+                if (soundId.startsWith('custom_') && !state.customSounds.find(s => s.id === soundId)) {
+                    state.selectedSound = soundId = 'womb';
+                    renderSoundGrid();
+                }
 
                 const now = audioCtx.currentTime;
-                const inputBus = buildOutputChain(now);
-                const soundId = state.selectedSound;
-
-                if (soundId.startsWith('custom_')) {
-                    const customObj = state.customSounds.find(s => s.id === soundId);
-                    if (!customObj) {
-                        state.selectedSound = 'womb';
-                        renderSoundGrid();
-                        return startSound(customMinutes, isRetry);
-                    }
-                    if (!customObj.audioBuffer || customObj.audioBuffer.sampleRate !== customObj.sampleRate) {
-                        customObj.audioBuffer = int16ToAudioBuffer(customObj.pcmInt16, customObj.sampleRate);
-                    }
-                    const src = audioCtx.createBufferSource();
-                    src.buffer = customObj.audioBuffer;
-                    src.loop = true;
-                    src.connect(inputBus);
-                    src.start(0);
-                    activeNodes.push(src);
+                const chainAlive = state.isPlaying && fadeGain && masterGain && fadeGain.context === audioCtx;
+                if (chainAlive) {
+                    // Zmiana dźwięku w trakcie grania: zostawiamy tor, przenikamy źródła; anulujemy ew. wyciszanie
+                    if (playbackWatchdogId) { clearTimeout(playbackWatchdogId); playbackWatchdogId = null; }
+                    fadeGain.gain.cancelScheduledValues(now);
+                    fadeGain.gain.setValueAtTime(fadeGain.gain.value, now);
+                    fadeGain.gain.linearRampToValueAtTime(1, now + 0.4);
                 } else {
-                    // Wszystkie 6 wbudowanych dźwięków korzysta ze zoptymalizowanych buforów pętli (minimalne obciążenie CPU!)
-                    const src = audioCtx.createBufferSource();
-                    src.buffer = getNormalizedBuiltinBuffer(soundId);
-                    src.loop = true;
-                    src.connect(inputBus);
-                    src.start(0);
-                    activeNodes.push(src);
+                    cleanupAudioNodes(0);
+                    buildOutputChain(now);
                 }
+
+                // Wszystkie dźwięki to gotowe, zmasterowane pętle (minimalne obciążenie wątku audio)
+                const buffer = getPlaybackBufferFor(soundId);
+                if (chainAlive) {
+                    switchBufferPeak((buffer && buffer.szPeak) || 1);
+                } else {
+                    if (peakSettleTimer) { clearTimeout(peakSettleTimer); peakSettleTimer = null; }
+                    currentBufferPeak = (buffer && buffer.szPeak) || 1;
+                    masterGain.gain.value = computeOutputGain();
+                }
+                startSourceOnChain(buffer);
 
                 state.isPlaying = true;
                 state.isFadingOut = false;
                 flushUsageStats(false);
                 syncIosBackgroundSession(true);
                 requestWakeLock();
+                updateVolumeLabelUI();
 
                 const mins = customMinutes !== null ? customMinutes : state.timerMinutes;
                 startTimer(mins);
@@ -3467,7 +4319,7 @@
                     return;
                 }
 
-                if (smooth && audioCtx && masterGain) {
+                if (smooth && audioCtx && fadeGain) {
                     state.isFadingOut = true;
                     el.timerLabel.textContent = 'Wyciszanie';
                     el.timerLabel.classList.add('fade');
@@ -3475,12 +4327,12 @@
 
                     const now = audioCtx.currentTime;
                     const fadeSec = FADE_OUT_SECONDS;
-                    const startVol = Math.max(0.001, masterGain.gain.value);
+                    const startVol = Math.max(0.001, fadeGain.gain.value);
 
-                    masterGain.gain.cancelScheduledValues(now);
-                    masterGain.gain.setValueAtTime(startVol, now);
-                    masterGain.gain.exponentialRampToValueAtTime(0.0003, now + fadeSec - 5);
-                    masterGain.gain.linearRampToValueAtTime(0.00001, now + fadeSec);
+                    fadeGain.gain.cancelScheduledValues(now);
+                    fadeGain.gain.setValueAtTime(startVol, now);
+                    fadeGain.gain.exponentialRampToValueAtTime(0.0003, now + fadeSec - 5);
+                    fadeGain.gain.linearRampToValueAtTime(0, now + fadeSec);
 
                     const fadeEndTime = Date.now() + fadeSec * 1000;
                     state.remainingSeconds = fadeSec;
@@ -3498,28 +4350,12 @@
                             clearInterval(state.timerInterval);
                             state.timerInterval = null;
                             if (!state.isFadingOut) return;
-
-                            flushUsageStats(false);
-                            cleanupAudioNodes();
-                            state.isPlaying = false;
-                            state.isFadingOut = false;
-                            flushUsageStats(true);
-                            resetTimerBoxUI();
-                            renderStatsUI();
-
-                            if (transitionToListen && state.autoListen) {
-                                startListening();
-                            } else {
-                                releaseMicIfUnused();
-                                syncIosBackgroundSession(false);
-                                releaseWakeLock();
-                                updateStatusUI();
-                            }
+                            finishPlaybackAfterFade(transitionToListen);
                         }
                     }, 1000);
                 } else {
                     flushUsageStats(false);
-                    cleanupAudioNodes();
+                    cleanupAudioNodes(0.08);
                     state.isPlaying = false;
                     state.isFadingOut = false;
                     flushUsageStats(true);
@@ -3535,6 +4371,48 @@
                 }
             }
 
+            // Po zakończonym wyciszeniu: sprzątanie i ewentualne przejście w nasłuch
+            function finishPlaybackAfterFade(transitionToListen) {
+                flushUsageStats(false);
+                cleanupAudioNodes();
+                state.isPlaying = false;
+                state.isFadingOut = false;
+                flushUsageStats(true);
+                resetTimerBoxUI();
+                renderStatsUI();
+
+                if (transitionToListen && state.autoListen) {
+                    startListening();
+                } else {
+                    releaseMicIfUnused();
+                    syncIosBackgroundSession(false);
+                    releaseWakeLock();
+                    updateStatusUI();
+                }
+            }
+
+            // Wyciszanie jest wliczone w wybrany czas (30 min = 30 min łącznie): ostatnie 25% czasu, maks. 5 min
+            function timerFadeSeconds(totalSec) {
+                return Math.min(FADE_OUT_SECONDS, Math.max(30, Math.round(totalSec * 0.25)));
+            }
+
+            // Wyciszenie zaplanowane od razu na zegarze audio: wykona się nawet wtedy, gdy system zamrozi JavaScript
+            // (zablokowany ekran iPhone'a, oszczędzanie baterii na Androidzie). Timer w JS tylko odświeża ekran i sprząta.
+            function scheduleTimerFadeOnAudioClock(totalSec, fadeSec) {
+                if (!audioCtx || !fadeGain) return;
+                const g = fadeGain.gain;
+                const now = audioCtx.currentTime;
+                // zostawiamy krótkie rampy (wejście/przywrócenie, max ~2 s), kasujemy wcześniej zaplanowane wyciszenie
+                try { g.cancelScheduledValues(now + 2.5); } catch (e) {}
+                if (!totalSec) return;
+                const tFade = now + Math.max(2.6, totalSec - fadeSec);
+                try {
+                    g.setValueAtTime(1, tFade);
+                    g.exponentialRampToValueAtTime(0.0003, tFade + fadeSec * 0.97);
+                    g.linearRampToValueAtTime(0, tFade + fadeSec);
+                } catch (e) {}
+            }
+
             function startTimer(minutes) {
                 if (state.timerInterval) {
                     clearInterval(state.timerInterval);
@@ -3543,8 +4421,10 @@
 
                 el.timerLabel.textContent = 'Pozostało';
                 el.timerLabel.classList.remove('fade');
+                state.isFadingOut = false;
 
                 if (!minutes || minutes <= 0) {
+                    scheduleTimerFadeOnAudioClock(0, 0);
                     state.remainingSeconds = 0;
                     el.timerDisplay.textContent = '∞';
                     updateRingProgress(1, false);
@@ -3552,6 +4432,8 @@
                 }
 
                 const totalSec = minutes * 60;
+                const fadeSec = timerFadeSeconds(totalSec);
+                scheduleTimerFadeOnAudioClock(totalSec, fadeSec);
                 const endTime = Date.now() + totalSec * 1000;
                 state.remainingSeconds = totalSec;
                 updateTimerDisplay();
@@ -3559,9 +4441,18 @@
 
                 state.timerInterval = setInterval(() => {
                     state.remainingSeconds = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+                    const fading = state.remainingSeconds <= fadeSec;
+                    if (fading && !state.isFadingOut) {
+                        state.isFadingOut = true;
+                        el.timerLabel.textContent = 'Wyciszanie';
+                        el.timerLabel.classList.add('fade');
+                        updateStatusUI();
+                        updateMediaSession();
+                    }
                     if (document.visibilityState === 'visible' && !isNightOverlayOpen()) {
                         updateTimerDisplay();
-                        updateRingProgress(state.remainingSeconds / totalSec, false);
+                        if (fading) updateRingProgress(state.remainingSeconds / fadeSec, true);
+                        else updateRingProgress((state.remainingSeconds - fadeSec) / Math.max(1, totalSec - fadeSec), false);
                     }
 
                     if (audioCtx && audioCtx.state !== 'running' && state.isPlaying) {
@@ -3571,7 +4462,7 @@
                     if (state.remainingSeconds <= 0) {
                         clearInterval(state.timerInterval);
                         state.timerInterval = null;
-                        stopSound(true, state.autoListen);
+                        finishPlaybackAfterFade(state.autoListen);
                     }
                 }, 1000);
             }
@@ -3696,7 +4587,7 @@
                 }
 
                 if (!useWorklet) {
-                    recorderNode = audioCtx.createScriptProcessor(1024, 1, 1);
+                    recorderNode = audioCtx.createScriptProcessor(4096, 1, 1);
                     recorderNode.onaudioprocess = (ev) => {
                         if (!state.isRecordingCustomSound) return;
                         recChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
@@ -3706,6 +4597,10 @@
                 micSource.connect(recorderNode);
                 recorderNode.connect(silentSink);
                 silentSink.connect(audioCtx.destination);
+
+                // Równolegle: natywny MediaRecorder bezpośrednio ze strumienia mikrofonu (z pominięciem grafu Web Audio
+                // i jego bufora wejściowego). Jeśli się uda, to on jest źródłem nagrania; tor Web Audio zostaje zapasem.
+                const mediaRec = startNativeRecorder(micStream);
 
                 let lastDisplayedSec = 0;
                 const uiTimer = setInterval(() => {
@@ -3746,6 +4641,7 @@
                     }
 
                     state.isRecordingCustomSound = false;
+                    const nativeBlobPromise = stopNativeRecorder(mediaRec);
 
                     try { micSource.disconnect(recorderNode); } catch (e) {}
                     try { recorderNode.disconnect(); } catch (e) {}
@@ -3757,7 +4653,35 @@
                     el.btnRecordSoundText.textContent = 'Nagraj (do 60s)';
 
                     const totalLen = recChunks.reduce((acc, c) => acc + c.length, 0);
-                    const durSec = totalLen / audioCtx.sampleRate;
+                    const wtDurSec = totalLen / audioCtx.sampleRate;
+                    const wallSec = (performance.now() - startTime) / 1000;
+
+                    // Próba z nagrania natywnego
+                    let nativeMono = null, nativeSr = 0;
+                    try {
+                        const blob = await nativeBlobPromise;
+                        if (blob && blob.size > 0) {
+                            const ab = await blob.arrayBuffer();
+                            const decoded = await Promise.race([
+                                audioCtx.decodeAudioData(ab),
+                                new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 6000))
+                            ]);
+                            // akceptujemy tylko, jeśli długość zgadza się z czasem nagrywania
+                            if (decoded && decoded.duration >= Math.max(2.5, wallSec * 0.85)) {
+                                nativeSr = decoded.sampleRate;
+                                nativeMono = new Float32Array(decoded.length);
+                                const chN = decoded.numberOfChannels;
+                                for (let c = 0; c < chN; c++) {
+                                    const d = decoded.getChannelData(c);
+                                    for (let i = 0; i < d.length; i++) nativeMono[i] += d[i] / chN;
+                                }
+                            }
+                        }
+                    } catch (e) {
+                        nativeMono = null;
+                    }
+
+                    const durSec = nativeMono ? nativeMono.length / nativeSr : wtDurSec;
 
                     if (durSec < 2.5) {
                         showToast('Nagraj minimum 3 sekundy szumu.', 'warn');
@@ -3767,14 +4691,21 @@
                         return;
                     }
 
-                    const merged = new Float32Array(totalLen);
-                    let offset = 0;
-                    for (const c of recChunks) {
-                        merged.set(c, offset);
-                        offset += c.length;
+                    let merged, mergedSr;
+                    if (nativeMono) {
+                        merged = nativeMono;
+                        mergedSr = nativeSr;
+                    } else {
+                        merged = new Float32Array(totalLen);
+                        let offset = 0;
+                        for (const c of recChunks) {
+                            merged.set(c, offset);
+                            offset += c.length;
+                        }
+                        mergedSr = audioCtx.sampleRate;
                     }
 
-                    const norm = processAndNormalizeCustomSamplesHQ(merged, audioCtx.sampleRate, true);
+                    const norm = processAndNormalizeCustomSamplesHQ(merged, mergedSr, true);
                     const pcmInt16 = float32ToInt16HQ(norm.samples);
                     const defaultName = `Własny szum #${state.customSounds.length + 1}`;
                     const id = 'custom_' + Date.now();
@@ -3814,6 +4745,50 @@
                 customRecStopFn = finishRecording;
             });
 
+            // --- NATYWNE NAGRYWANIE (MediaRecorder) ---
+            function startNativeRecorder(stream) {
+                if (!stream || typeof MediaRecorder === 'undefined') return null;
+                // Safari: MP4/AAC to jego natywny format (WebM dopiero od iOS 18.4) i najpewniej się dekoduje.
+                // Chrome/Android: WebM/Opus.
+                const isSafari = IS_APPLE_WEBKIT;
+                const candidates = isSafari
+                    ? ['audio/mp4', 'audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/webm']
+                    : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+                let mimeType = '';
+                try {
+                    mimeType = candidates.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+                } catch (e) {}
+                try {
+                    const opts = { audioBitsPerSecond: 256000 };
+                    if (mimeType) opts.mimeType = mimeType;
+                    const rec = new MediaRecorder(stream, opts);
+                    const chunks = [];
+                    rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+                    rec.start(1000);
+                    return { rec, chunks, mimeType: rec.mimeType || mimeType };
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            function stopNativeRecorder(handle) {
+                if (!handle) return Promise.resolve(null);
+                return new Promise((resolve) => {
+                    const done = () => {
+                        clearTimeout(safety);
+                        resolve(handle.chunks.length ? new Blob(handle.chunks, { type: handle.mimeType || 'audio/webm' }) : null);
+                    };
+                    const safety = setTimeout(done, 2500);
+                    try {
+                        if (handle.rec.state === 'inactive') { done(); return; }
+                        handle.rec.onstop = done;
+                        handle.rec.stop();
+                    } catch (e) {
+                        done();
+                    }
+                });
+            }
+
             // --- MIKROFON I ADAPTACYJNY CZUJNIK SNU ---
             async function ensureMicrophone(forceReopen = false, rawStudioMode = false) {
                 updateIosAudioSessionMode(true);
@@ -3821,10 +4796,11 @@
 
                 const desiredAgc = rawStudioMode ? false : state.micAgc;
 
-                if (!forceReopen && micStream && analyser) {
+                if (!forceReopen && micStream && detectorNode && detectorNode.context === audioCtx) {
                     const tracksActive = micStream.getAudioTracks().some(t => t.readyState === 'live');
                     if (tracksActive) {
                         if (micGainNode) micGainNode.gain.value = state.micGain;
+                        setMicMonitoring(true);
                         return true;
                     }
                 }
@@ -3860,14 +4836,14 @@
 
                     let needRestartSound = false;
                     try {
-                        rebuildMicGraphForNewContext();
-                        if (!micSource) throw new Error('MicAttachFailed');
+                        await rebuildMicGraphForNewContext();
+                        if (!micSource || !detectorNode) throw new Error('MicAttachFailed');
                     } catch (ctxErr) {
                         needRestartSound = state.isPlaying;
                         await teardownAudioContextOnly();
                         createFreshAudioContext();
                         try { await audioCtx.resume(); } catch (e) {}
-                        rebuildMicGraphForNewContext();
+                        await rebuildMicGraphForNewContext();
                     }
 
                     if (audioCtx.state !== 'running') {
@@ -3889,40 +4865,10 @@
                 }
             }
 
-            function analyzeAudioFrame() {
-                analyser.getByteFrequencyData(freqData);
-                const sampleRate = audioCtx.sampleRate;
-                const binSize = sampleRate / analyser.fftSize;
-
-                const lowEndBin = Math.max(2, Math.floor(250 / binSize));
-                let lowSum = 0;
-                for (let i = 1; i < lowEndBin; i++) lowSum += freqData[i] / 255;
-                const lowEnergy = lowSum / Math.max(1, lowEndBin - 1);
-
-                const babyStartBin = Math.max(1, Math.floor(300 / binSize));
-                const babyEndBin = Math.min(freqData.length - 1, Math.floor(1600 / binSize));
-                let babySum = 0;
-                for (let i = babyStartBin; i <= babyEndBin; i++) babySum += freqData[i] / 255;
-                const babyEnergy = babySum / Math.max(1, babyEndBin - babyStartBin + 1);
-
-                const rawVec = new Float32Array(NUM_BANDS);
-                for (let b = 0; b < NUM_BANDS; b++) {
-                    const f1 = BAND_MIN_HZ * Math.pow(BAND_MAX_HZ / BAND_MIN_HZ, b / NUM_BANDS);
-                    const f2 = BAND_MIN_HZ * Math.pow(BAND_MAX_HZ / BAND_MIN_HZ, (b + 1) / NUM_BANDS);
-                    const i1 = Math.max(1, Math.floor(f1 / binSize));
-                    const i2 = Math.min(freqData.length - 1, Math.max(i1, Math.floor(f2 / binSize)));
-                    let sum = 0;
-                    for (let k = i1; k <= i2; k++) sum += freqData[k] / 255;
-                    rawVec[b] = sum / (i2 - i1 + 1);
-                }
-
-                return { lowEnergy, babyEnergy, normalizedVec: normalizeVector(rawVec) };
-            }
-
             async function startListening() {
                 flushUsageStats(false);
                 if (state.isPlaying) {
-                    cleanupAudioNodes();
+                    cleanupAudioNodes(0.08);
                     state.isPlaying = false;
                     state.isFadingOut = false;
                     if (state.timerInterval) {
@@ -3943,21 +4889,30 @@
 
                 state.isListening = true;
                 state.detectedDuration = 0;
-                state.lastFrameTime = performance.now();
+                detectorRt = createDetectorRuntime();
+                seedDetectorBaseline(detectorRt, state.roomVoiceDb, state.roomBandsDb);
                 flushUsageStats(false);
                 syncIosBackgroundSession(true);
                 requestWakeLock();
                 updateStatusUI();
 
-                if (listenTimeoutId) clearTimeout(listenTimeoutId);
-                listenLoop();
+                detectorListeners.delete(onListenReport);
+                detectorListeners.add(onListenReport);
+                // Strażnik: gdy system uśpi kontekst audio, raporty przestają płynąć — wznawiamy go
+                if (listenTimeoutId) clearInterval(listenTimeoutId);
+                listenTimeoutId = setInterval(() => {
+                    if (state.isListening && audioCtx && audioCtx.state !== 'running') {
+                        audioCtx.resume().catch(() => {});
+                    }
+                }, 2000);
             }
 
             function stopListeningLoopOnly() {
                 flushUsageStats(false);
                 state.isListening = false;
+                detectorListeners.delete(onListenReport);
                 if (listenTimeoutId) {
-                    clearTimeout(listenTimeoutId);
+                    clearInterval(listenTimeoutId);
                     listenTimeoutId = null;
                 }
                 if (state.lastBestSampleId) {
@@ -3992,99 +4947,100 @@
                 el.filterReasonText.className = 'reason-line';
             }
 
-            function listenLoop() {
-                if (!state.isListening || !analyser) return;
+            // Wywoływane przez raporty detektora (co 100-200 ms czasu audio) — bez setTimeout, więc działa też w tle
+            function onListenReport(f) {
+                if (!state.isListening || !detectorRt) return;
 
-                if (audioCtx && audioCtx.state !== 'running') {
-                    audioCtx.resume().catch(() => {});
-                }
+                const ev = evaluateDetectorReport(detectorRt, f, {
+                    sensitivity: state.sensitivity,
+                    requiredMatch: state.requiredMatch,
+                    matchFn: evaluateVoiceMatch
+                });
 
-                const now = performance.now();
-                const rawDt = (now - state.lastFrameTime) / 1000;
-                state.lastFrameTime = now;
+                if (ev.accept) state.detectedDuration += ev.dt;
+                else state.detectedDuration = Math.max(0, state.detectedDuration - ev.dt * 0.75);
 
-                const { lowEnergy, babyEnergy, normalizedVec } = analyzeAudioFrame();
+                const uiVisible = document.visibilityState === 'visible' && !isNightOverlayOpen();
+                const matchPct = Math.round(ev.similarity * 100);
 
-                const sensMargin = (11 - state.sensitivity) * 0.011;
-                const threshold = Math.max(0.015, state.roomNoiseFloor * 1.35 + sensMargin);
-                const isLoudEnough = babyEnergy >= threshold;
-
-                let similarity = 0, bestId = null, bestName = '';
-                if (isLoudEnough || (document.visibilityState === 'visible' && !isNightOverlayOpen())) {
-                    const matchRes = evaluateVoiceMatch(normalizedVec);
-                    similarity = matchRes.similarity;
-                    bestId = matchRes.bestId;
-                    bestName = matchRes.bestName;
-                }
-
-                const levelPct = Math.min(100, Math.round((babyEnergy / Math.max(0.045, threshold * 2.1)) * 100));
-                const matchPct = Math.round(similarity * 100);
-
-                const isNotRumble = babyEnergy > lowEnergy * 0.52;
-                const isVoiceMatch = similarity >= state.requiredMatch;
-
-                const effectiveDt = state.detectedDuration === 0 ? Math.min(0.14, rawDt) : Math.min(0.6, rawDt);
-
-                if (isLoudEnough && isNotRumble && isVoiceMatch) {
-                    state.detectedDuration += effectiveDt;
-                    if (document.visibilityState === 'visible' && !isNightOverlayOpen()) {
-                        el.filterReasonText.textContent = `Rozpoznano: ${bestName} (${matchPct}%) — potwierdzam...`;
-                        el.filterReasonText.className = 'reason-line ok';
-                        if (bestId !== state.lastBestSampleId) {
-                            state.lastBestSampleId = bestId;
-                            renderVoiceSamples(bestId);
-                        }
-                    }
-                } else {
-                    state.detectedDuration = Math.max(0, state.detectedDuration - Math.min(0.6, rawDt) * 0.75);
-                    if (state.lastBestSampleId && state.detectedDuration === 0) {
-                        state.lastBestSampleId = null;
-                        if (document.visibilityState === 'visible' && !isNightOverlayOpen()) renderVoiceSamples(null);
-                    }
-
-                    if (document.visibilityState === 'visible' && !isNightOverlayOpen()) {
-                        if (!isLoudEnough) {
-                            el.filterReasonText.textContent = state.ecoMode
-                                ? 'Spokojny sen — czuwanie Eco (niskie zużycie energii)'
-                                : 'Spokojny sen — cisza w pokoju';
-                            el.filterReasonText.className = 'reason-line';
-                        } else if (!isNotRumble) {
-                            el.filterReasonText.textContent = 'Odrzucono: niskie dudnienie tła';
-                            el.filterReasonText.className = 'reason-line';
-                        } else {
-                            el.filterReasonText.textContent = `Odrzucono: inne brzmienie (${matchPct}% < ${Math.round(state.requiredMatch * 100)}%)`;
-                            el.filterReasonText.className = 'reason-line warn';
-                        }
-                    }
-                }
-
-                if (document.visibilityState === 'visible' && !isNightOverlayOpen()) {
+                if (uiVisible) {
+                    const levelPct = Math.max(0, Math.min(100, Math.round((ev.excessDb / (ev.thrDb * 2)) * 100)));
                     el.meterLevelBar.style.width = `${levelPct}%`;
                     el.meterLevelText.textContent = `${levelPct}%`;
-                    el.meterMatchBar.style.width = `${isLoudEnough ? matchPct : 0}%`;
-                    el.meterMatchText.textContent = `${isLoudEnough ? matchPct : 0}%`;
-
+                    el.meterMatchBar.style.width = `${ev.isLoud ? matchPct : 0}%`;
+                    el.meterMatchText.textContent = `${ev.isLoud ? matchPct : 0}%`;
                     const durPct = Math.min(100, (state.detectedDuration / state.requiredDuration) * 100);
                     el.meterDurationBar.style.width = `${durPct}%`;
                     el.meterDurationText.textContent = `${state.detectedDuration.toFixed(1)} s`;
+
+                    let text, cls = 'reason-line';
+                    if (ev.accept) {
+                        text = ev.pattern.bursts >= 2
+                            ? `Rozpoznano płacz: ${ev.bestName} (${matchPct}%) — potwierdzam...`
+                            : `Głos dziecka? (${matchPct}%) — czekam na rytm płaczu...`;
+                        cls = 'reason-line ok';
+                    } else if (!ev.isLoud) {
+                        text = state.ecoMode ? 'Spokojny sen — czuwanie Eco (niskie zużycie energii)' : 'Spokojny sen — cisza w pokoju';
+                    } else if (!ev.isNotRumble) {
+                        text = 'Odrzucono: niskie dudnienie (kroki, drzwi, ulica)';
+                    } else if (!ev.isVoiced) {
+                        text = 'Odrzucono: brak tonu głosu dziecka (szum, stuk, muzyka, mowa dorosłych)';
+                    } else {
+                        text = `Odrzucono: inne brzmienie (${matchPct}% < ${Math.round(state.requiredMatch * 100)}%)`;
+                        cls = 'reason-line warn';
+                    }
+                    el.filterReasonText.textContent = text;
+                    el.filterReasonText.className = cls;
+
+                    const hl = ev.accept ? ev.bestId : (state.detectedDuration === 0 ? null : state.lastBestSampleId);
+                    if (hl !== state.lastBestSampleId) {
+                        state.lastBestSampleId = hl;
+                        renderVoiceSamples(hl);
+                    }
                 }
 
-                if (state.detectedDuration >= state.requiredDuration) {
-                    addWakeLog(matchPct, bestName);
-                    showToast(`Wykryto głos dziecka (${matchPct}%) — włączam szum`, 'warn');
+                const confirmed = state.detectedDuration >= state.requiredDuration
+                    && ev.pattern.bursts >= 2
+                    && !ev.pattern.continuousTooLong;
+                if (confirmed) {
+                    stopListeningLoopOnly();
+                    addWakeLog(matchPct, ev.bestName || 'Płacz');
+                    showToast(`Wykryto płacz dziecka (${matchPct}%) — włączam szum`, 'warn');
                     const reSootheMinutes = state.timerMinutes > 0 ? state.timerMinutes : 20;
                     startSound(reSootheMinutes);
-                    return;
                 }
+            }
 
-                const nextDelayMs = (state.ecoMode && !isLoudEnough && state.detectedDuration === 0) ? 300 : 100;
-                listenTimeoutId = setTimeout(listenLoop, nextDelayMs);
+            // Zbiera raporty detektora przez określony czas (kalibracja tła, nagrywanie próbki głosu)
+            function collectDetectorReports(durationMs, onTick) {
+                return new Promise((resolve) => {
+                    const reports = [];
+                    const listener = (r) => reports.push(r);
+                    detectorListeners.add(listener);
+                    const start = performance.now();
+                    const timer = setInterval(() => {
+                        const elapsed = performance.now() - start;
+                        if (onTick) onTick(Math.max(0, Math.ceil((durationMs - elapsed) / 1000)));
+                        if (elapsed >= durationMs) {
+                            clearInterval(timer);
+                            detectorListeners.delete(listener);
+                            resolve(reports);
+                        }
+                    }, 200);
+                });
+            }
+
+            function percentile(arr, p) {
+                if (!arr.length) return null;
+                const a = Array.from(arr).sort((x, y) => x - y);
+                return a[Math.min(a.length - 1, Math.max(0, Math.floor(p * (a.length - 1))))];
             }
 
             // --- NAGRYWANIE PRÓBKI GŁOSU I KALIBRACJA POKOJU ---
             async function recordBabyProfile() {
                 if (state.isCalibrating || state.isRecordingCustomSound) return;
-                if (state.voiceSamples.length >= MAX_VOICE_SAMPLES) {
+                const validCount = state.voiceSamples.filter(s => s.v === 2).length;
+                if (validCount >= MAX_VOICE_SAMPLES) {
                     showToast(`Masz już ${MAX_VOICE_SAMPLES} próbek. Usuń jedną, aby dodać nową.`, 'warn');
                     return;
                 }
@@ -4101,45 +5057,45 @@
                 syncIosBackgroundSession(true);
                 updateStatusUI();
 
+                const reports = await collectDetectorReports(5000, (left) => {
+                    el.btnRecordProfileText.textContent = `Słucham głosu dziecka... (${left} s)`;
+                });
+                state.isCalibrating = false;
+
+                // Tło: z kalibracji, a gdy jej brak — najcichsze fragmenty tego nagrania (płacz ma przerwy na wdech)
+                const baseVoice = (typeof state.roomVoiceDb === 'number')
+                    ? state.roomVoiceDb
+                    : percentile(reports.map(r => r.voiceDb), 0.1);
+                const baseBands = (state.roomBandsDb && state.roomBandsDb.length === NUM_BANDS)
+                    ? Float32Array.from(state.roomBandsDb)
+                    : Float32Array.from({ length: NUM_BANDS }, (_, b) => percentile(reports.map(r => r.bandsDb[b]), 0.1));
+
                 const accum = new Float32Array(NUM_BANDS);
                 let validFrames = 0;
-                const durationMs = 5000;
-                const startTime = performance.now();
-
-                const calTimer = setInterval(() => {
-                    const elapsed = performance.now() - startTime;
-                    const left = Math.max(0, Math.ceil((durationMs - elapsed) / 1000));
-                    el.btnRecordProfileText.textContent = `Słucham głosu dziecka... (${left} s)`;
-
-                    const { babyEnergy, normalizedVec } = analyzeAudioFrame();
-                    if (babyEnergy > Math.max(0.012, state.roomNoiseFloor * 1.08)) {
-                        for (let i = 0; i < NUM_BANDS; i++) accum[i] += normalizedVec[i];
+                for (const r of reports) {
+                    if (baseVoice === null) break;
+                    if (r.voiceDb - baseVoice >= 6 && r.clarity >= DETECTOR_VOICED_MIN) {
+                        const ex = excessSpectrumDb(r.bandsDb, baseBands);
+                        for (let b = 0; b < NUM_BANDS; b++) accum[b] += ex[b];
                         validFrames++;
                     }
+                }
 
-                    if (elapsed >= durationMs) {
-                        clearInterval(calTimer);
-                        state.isCalibrating = false;
+                const minFrames = Math.max(3, Math.round(0.6 / detectorReportSec()));
+                if (validFrames >= minFrames) {
+                    for (let b = 0; b < NUM_BANDS; b++) accum[b] /= validFrames;
+                    const sampleNum = state.voiceSamples.filter(s => s.v === 2).length + 1;
+                    state.voiceSamples.push({ id: 'v_' + Date.now(), name: `Próbka #${sampleNum}`, vector: accum, v: 2 });
+                    saveVoiceBank();
+                    renderVoiceSamples();
+                    showToast(`Zapisano Próbkę #${sampleNum}! Możesz dograć kolejne.`, 'success');
+                } else {
+                    renderVoiceSamples();
+                    showToast('Nie usłyszałem głosu dziecka — nagraj próbkę, gdy dziecko kwili lub płacze.', 'warn');
+                }
 
-                        if (validFrames >= 6) {
-                            const sampleNum = state.voiceSamples.length + 1;
-                            state.voiceSamples.push({
-                                id: 'v_' + Date.now(),
-                                name: `Próbka #${sampleNum}`,
-                                vector: normalizeVector(accum)
-                            });
-                            saveVoiceBank();
-                            renderVoiceSamples();
-                            showToast(`Zapisano Próbkę #${sampleNum}! Możesz dograć kolejne.`, 'success');
-                        } else {
-                            renderVoiceSamples();
-                            showToast('Było zbyt cicho — nagraj próbkę, gdy dziecko kwili lub płacze.', 'warn');
-                        }
-
-                        if (wasListening) startListening();
-                        else { releaseMicIfUnused(); syncIosBackgroundSession(false); updateStatusUI(); }
-                    }
-                }, 100);
+                if (wasListening) startListening();
+                else { releaseMicIfUnused(); syncIosBackgroundSession(false); updateStatusUI(); }
             }
 
             async function calibrateRoomNoise() {
@@ -4157,32 +5113,24 @@
                 syncIosBackgroundSession(true);
                 updateStatusUI();
 
-                let energySum = 0;
-                let frames = 0;
-                const durationMs = 3000;
-                const startTime = performance.now();
-
-                const calTimer = setInterval(() => {
-                    const elapsed = performance.now() - startTime;
-                    const left = Math.max(0, Math.ceil((durationMs - elapsed) / 1000));
+                const reports = await collectDetectorReports(3000, (left) => {
                     el.btnCalibrateRoomText.textContent = `Mierzę tło pokoju... (${left} s)`;
+                });
+                state.isCalibrating = false;
+                el.btnCalibrateRoomText.textContent = 'Kalibruj tło / ciszę pokoju (3 s)';
 
-                    const { babyEnergy } = analyzeAudioFrame();
-                    energySum += babyEnergy;
-                    frames++;
+                if (reports.length >= 3) {
+                    // mediana: pojedynczy stuk w trakcie pomiaru nie zawyży tła
+                    state.roomVoiceDb = percentile(reports.map(r => r.voiceDb), 0.5);
+                    state.roomBandsDb = Array.from({ length: NUM_BANDS }, (_, b) => percentile(reports.map(r => r.bandsDb[b]), 0.5));
+                    saveSettings();
+                    showToast('Zapisano poziom tła pokoju.', 'success');
+                } else {
+                    showToast('Nie udało się zmierzyć tła — spróbuj ponownie.', 'warn');
+                }
 
-                    if (elapsed >= durationMs) {
-                        clearInterval(calTimer);
-                        state.isCalibrating = false;
-                        el.btnCalibrateRoomText.textContent = 'Kalibruj tło / ciszę pokoju (3 s)';
-                        state.roomNoiseFloor = Math.max(0.006, energySum / Math.max(1, frames));
-                        saveSettings();
-                        showToast('Zapisano poziom tła pokoju.', 'success');
-
-                        if (wasListening) startListening();
-                        else { releaseMicIfUnused(); syncIosBackgroundSession(false); updateStatusUI(); }
-                    }
-                }, 100);
+                if (wasListening) startListening();
+                else { releaseMicIfUnused(); syncIosBackgroundSession(false); updateStatusUI(); }
             }
 
             // --- ZDARZENIA UI ---
@@ -4214,19 +5162,15 @@
                 state.volume = Number(e.target.value) / 100;
                 updateVolumeLabelUI();
                 saveSettings();
-                if (audioCtx && masterGain && state.isPlaying && !state.isFadingOut) {
-                    masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
-                    masterGain.gain.setTargetAtTime(state.volume, audioCtx.currentTime, 0.08);
-                }
+                if (state.isPlaying) applyOutputLevel(0.08);
             });
 
             el.sliderPreamp.addEventListener('input', (e) => {
                 state.preamp = Number(e.target.value);
                 el.preampVal.textContent = `${state.preamp.toFixed(1)}x`;
                 saveSettings();
-                if (audioCtx && preampNode && state.isPlaying) {
-                    preampNode.gain.setTargetAtTime(state.preamp, audioCtx.currentTime, 0.08);
-                }
+                if (state.isPlaying) applyOutputLevel(0.08);
+                updateVolumeLabelUI();
             });
 
             el.sliderSoundBalance.addEventListener('input', (e) => {
@@ -4234,17 +5178,15 @@
                 state.soundBalances[state.selectedSound] = val;
                 el.soundBalanceVal.textContent = `${Math.round(val * 100)}%`;
                 saveSettings();
-                if (audioCtx && soundBalanceNode && state.isPlaying) {
-                    soundBalanceNode.gain.setTargetAtTime(val, audioCtx.currentTime, 0.08);
-                }
+                if (state.isPlaying) applyOutputLevel(0.08);
+                updateVolumeLabelUI();
             });
 
             el.toggleSpeakerBoost.addEventListener('change', (e) => {
                 state.speakerBoost = e.target.checked;
                 saveSettings();
-                if (audioCtx && speakerEqNode && state.isPlaying) {
-                    speakerEqNode.gain.setTargetAtTime(state.speakerBoost ? 3.2 : 0.0, audioCtx.currentTime, 0.08);
-                }
+                // EQ głośnika jest wbudowany w zmasterowaną pętlę => przeliczamy i płynnie przenikamy
+                if (state.isPlaying) refreshPlayingBuffer();
             });
 
             document.querySelectorAll('.timer-btn').forEach(btn => {
@@ -4254,12 +5196,12 @@
                     saveSettings();
                     if (state.isPlaying) {
                         unlockAudioOnUserGesture(state.autoListen);
-                        if (state.isFadingOut && audioCtx && masterGain) {
+                        if (state.isFadingOut && audioCtx && fadeGain) {
                             state.isFadingOut = false;
                             const now = audioCtx.currentTime;
-                            masterGain.gain.cancelScheduledValues(now);
-                            masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
-                            masterGain.gain.linearRampToValueAtTime(state.volume, now + 2.0);
+                            fadeGain.gain.cancelScheduledValues(now);
+                            fadeGain.gain.setValueAtTime(Math.max(0.0001, fadeGain.gain.value), now);
+                            fadeGain.gain.linearRampToValueAtTime(1, now + 2.0);
                             updateStatusUI();
                         }
                         startTimer(state.timerMinutes);
@@ -4433,6 +5375,7 @@
             loadSavedData();
             loadCustomSoundsFromDB();
             updateStatusUI();
+            schedulePregenerate();
         })();
     </script>
 </body>
