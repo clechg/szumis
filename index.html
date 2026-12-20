@@ -1099,6 +1099,13 @@
                     <div id="receiverRemoteState" class="field-note" style="margin-top:0.35rem;">—</div>
                     <div class="field-row" style="margin-top:0.5rem;"><span>Głośność odsłuchu</span><span id="receiverVolVal" class="mono">100%</span></div>
                     <input id="receiverVolume" type="range" min="0" max="300" value="100">
+                    <label class="check-row" style="margin-top:0.5rem;">
+                        <div>
+                            <div style="font-size:0.72rem; font-weight:600;">Wycinaj szum grany przy łóżeczku</div>
+                            <div class="field-note">Telefon przy łóżeczku odejmuje z dźwięku to, co sam gra — płacz słychać wyraźniej. Wyłącz, by usłyszeć pokój bez obróbki.</div>
+                        </div>
+                        <input type="checkbox" id="toggleReceiverClean" checked>
+                    </label>
                     <div class="field-note">Zostaw tę stronę otwartą (najlepiej z włączonym ekranem lub trybem nocnym). Przy płaczu telefon zawibruje i zapiszczy, a przy utracie połączenia pokaże ostrzeżenie.</div>
                 </div>
             </div>
@@ -1326,6 +1333,225 @@
                 }
                 registerProcessor('szumis-detector-processor', SzumisDetectorProcessor);
             `;
+
+            // Niania: odejmowanie granego szumu z dźwięku wysyłanego do rodzica (wejście 0: mikrofon, 1: to, co gra telefon)
+            const ECHO_WORKLET_CODE = `
+                class SzumisEchoProcessor extends AudioWorkletProcessor {
+                    constructor() {
+                        super();
+                        this.es = szCreateEchoSuppressor(sampleRate);
+                        this.n = 0;
+                        this.port.onmessage = (e) => {
+                            if (e.data && typeof e.data.bypass === 'boolean') this.es.setBypass(e.data.bypass);
+                        };
+                    }
+                    process(inputs, outputs) {
+                        const out = outputs[0] && outputs[0][0];
+                        if (!out) return true;
+                        const mic = inputs[0] && inputs[0][0];
+                        const ref = inputs[1] && inputs[1][0];
+                        if (!mic) { out.fill(0); return true; }
+                        this.es.process(mic, ref || null, out);
+                        if (++this.n % 750 === 0) this.port.postMessage({ lagMs: this.es.stats.lagMs, refOn: this.es.stats.refOn });
+                        return true;
+                    }
+                }
+                registerProcessor('szumis-echo-processor', SzumisEchoProcessor);
+            `;
+
+            // Odejmowanie znanego dźwięku (grany szum) z mikrofonu — tłumik echa w dziedzinie widma mocy.
+            // Wejścia: mic (to, co słyszy mikrofon) i ref (dokładnie to, co telefon gra). Ramki 1024, skok 512,
+            // okno sqrt-Hann (analiza+synteza => idealna rekonstrukcja). Opóźnienie głośnik->mikrofon szukane
+            // automatycznie (korelacja obwiedni pasm, do ~0.7 s), transmitancja |H|^2 na każdy prążek uczona,
+            // gdy nie ma innych dźwięków (płacz zamraża uczenie). Wzmocnienie = odejmowanie widmowe z podłogą.
+            function szCreateEchoSuppressor(sr) {
+                const N = 1024, HOP = 256, K = N / 2 + 1, LOGN = 10; // 75% nakładania: dokładniejsze dopasowanie w czasie
+                const MAX_LAG = 128;                // ramek (~0.68 s przy 48 kHz)
+                const NB = 24;                      // pasma do szukania opóźnienia
+                const GMIN = 0.1;                   // podłoga tłumienia: -20 dB (resztka szumu brzmi naturalniej niż cisza)
+                const BETA = 2.5;                   // nadmiarowe odejmowanie (zapas na błędy oszacowania)
+                const WNORM = 0.5;                  // sqrt-Hann przy 75% nakładania sumuje się do 2
+
+                const win = new Float64Array(N);
+                for (let i = 0; i < N; i++) win[i] = Math.sqrt(0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
+
+                const rev = new Uint32Array(N);
+                for (let i = 0; i < N; i++) { let r = 0, x = i; for (let b = 0; b < LOGN; b++) { r = (r << 1) | (x & 1); x >>= 1; } rev[i] = r; }
+                const cosT = new Float64Array(N / 2), sinT = new Float64Array(N / 2);
+                for (let i = 0; i < N / 2; i++) { cosT[i] = Math.cos((2 * Math.PI * i) / N); sinT[i] = Math.sin((2 * Math.PI * i) / N); }
+                function fft(re, im, inverse) {
+                    for (let i = 0; i < N; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+                    for (let size = 2; size <= N; size <<= 1) {
+                        const half = size >> 1, step = N / size;
+                        for (let st = 0; st < N; st += size) for (let k = 0; k < half; k++) {
+                            const c = cosT[k * step], s = inverse ? sinT[k * step] : -sinT[k * step];
+                            const a = st + k, b = a + half;
+                            const tr = re[b] * c - im[b] * s, ti = re[b] * s + im[b] * c;
+                            re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+                        }
+                    }
+                }
+
+                // pasma (log) do korelacji obwiedni i do wykrywania płaczu
+                const binHz = sr / N;
+                const bandLo = new Int32Array(NB), bandHi = new Int32Array(NB);
+                for (let b = 0; b < NB; b++) {
+                    const f1 = 200 * Math.pow(8000 / 200, b / NB), f2 = 200 * Math.pow(8000 / 200, (b + 1) / NB);
+                    bandLo[b] = Math.max(1, Math.round(f1 / binHz)); bandHi[b] = Math.max(bandLo[b], Math.round(f2 / binHz) - 1);
+                }
+                const vLo = Math.round(300 / binHz), vHi = Math.round(3500 / binHz);
+
+                // bufory: wejście (pierścień N), nakładanie-dodawanie (N), kolejka wyjścia
+                const inMic = new Float32Array(N), inRef = new Float32Array(N);
+                let inPos = 0, hopCount = 0;
+                const outAcc = new Float64Array(N);
+                const Q = HOP * 8, q = new Float32Array(Q);
+                let qr = 0, qw = 0, qCount = 0;
+
+                const mRe = new Float64Array(N), mIm = new Float64Array(N), rRe = new Float64Array(N), rIm = new Float64Array(N);
+                const refHist = new Float32Array(MAX_LAG * K);        // widma mocy referencji (pierścień)
+                const refEnvHist = new Float32Array(MAX_LAG * NB);    // log-energie pasm referencji
+                let histPos = 0, frames = 0;
+                const micEnvMean = new Float64Array(NB), refEnvMean = new Float64Array(NB);
+                const prevMicLog = new Float64Array(NB), prevRefLog = new Float64Array(NB);
+                const corr = new Float64Array(MAX_LAG);
+                let lag = 0, lagConf = 0;
+                const SM = new Float64Array(K), SR = new Float64Array(K), H2 = new Float64Array(K).fill(0);
+                const Gprev = new Float64Array(K).fill(1), G = new Float64Array(K);
+                const PmS = new Float64Array(K), PeS = new Float64Array(K); // krótko wygładzone moce (mniej fluktuacji)
+                let bypass = false, refActiveFrames = 0, refLevel = 0;
+                const stats = { lagMs: 0, nearEnd: false, refOn: false, conf: 0 };
+
+                function processFrame() {
+                    for (let i = 0; i < N; i++) {
+                        const j = (inPos + i) % N;
+                        mRe[i] = inMic[j] * win[i]; mIm[i] = 0;
+                        rRe[i] = inRef[j] * win[i]; rIm[i] = 0;
+                    }
+                    fft(mRe, mIm, false);
+                    fft(rRe, rIm, false);
+
+                    // historia referencji
+                    const base = histPos * K;
+                    let refTot = 0;
+                    for (let k = 0; k < K; k++) { const p = rRe[k] * rRe[k] + rIm[k] * rIm[k]; refHist[base + k] = p; refTot += p; }
+                    // Zmiany obwiedni z ramki na ramkę (a nie same obwiednie): wolne rytmy (serce, oddech) nie rozmywają korelacji
+                    const eBase = histPos * NB;
+                    const micEnv = new Float64Array(NB);
+                    for (let b = 0; b < NB; b++) {
+                        let pm = 0, pr = 0;
+                        for (let k = bandLo[b]; k <= bandHi[b]; k++) { pm += mRe[k] * mRe[k] + mIm[k] * mIm[k]; pr += refHist[base + k]; }
+                        const lm = Math.log(pm + 1e-12), lr = Math.log(pr + 1e-12);
+                        micEnv[b] = lm - prevMicLog[b];
+                        refEnvHist[eBase + b] = lr - prevRefLog[b];
+                        prevMicLog[b] = lm; prevRefLog[b] = lr;
+                    }
+                    const refOn = refTot > 1e-9;
+                    stats.refOn = refOn;
+                    refActiveFrames = refOn ? refActiveFrames + 1 : 0;
+
+                    // --- szukanie opóźnienia: korelacja odchyleń obwiedni (wykładniczo zapominana, ~3 s) ---
+                    // średnia energia referencji (do pomijania cichych ramek, np. przerw między „ciii”)
+                    refLevel = refLevel <= 0 ? refTot : 0.995 * refLevel + 0.005 * refTot;
+                    const refStrong = refOn && refTot > refLevel * 0.3;
+                    if (refStrong) {
+                        const am = 0.995;
+                        for (let b = 0; b < NB; b++) {
+                            micEnvMean[b] = am * micEnvMean[b] + (1 - am) * micEnv[b];
+                            refEnvMean[b] = am * refEnvMean[b] + (1 - am) * refEnvHist[eBase + b];
+                        }
+                        const ac = refActiveFrames < 600 ? 0.985 : 0.996; // szybkie złapanie opóźnienia, potem stabilnie
+                        let best = -Infinity, bestD = lag, sum = 0;
+                        for (let d = 0; d < MAX_LAG && d <= frames; d++) {
+                            const hb = ((histPos - d + MAX_LAG) % MAX_LAG) * NB;
+                            let c = 0;
+                            for (let b = 0; b < NB; b++) c += (micEnv[b] - micEnvMean[b]) * (refEnvHist[hb + b] - refEnvMean[b]);
+                            corr[d] = ac * corr[d] + (1 - ac) * c;
+                            sum += corr[d];
+                            if (corr[d] > best) { best = corr[d]; bestD = d; }
+                        }
+                        const mean = sum / MAX_LAG;
+                        const conf = best > 0 ? (best - mean) / (Math.abs(best) + 1e-9) : 0;
+                        stats.conf = conf;
+                        // histereza: zmiana opóźnienia tylko gdy nowe jest wyraźnie lepsze od obecnego
+                        if (conf > 0.3 && bestD !== lag && (corr[lag] <= 0 || best > corr[lag] * 1.1)) { lag = bestD; lagConf = conf; }
+                        stats.lagMs = Math.round((lag * HOP / sr) * 1000);
+                    }
+
+                    // --- widmo referencji w chwili, gdy dociera do mikrofonu (±1 ramka tolerancji) ---
+                    const p0 = ((histPos - lag + MAX_LAG) % MAX_LAG) * K;
+                    const pA = ((histPos - Math.max(0, lag - 1) + MAX_LAG) % MAX_LAG) * K;
+                    const pB = ((histPos - Math.min(MAX_LAG - 1, lag + 1) + MAX_LAG) % MAX_LAG) * K;
+
+                    // wykrycie "innego dźwięku" (płacz/mowa): mikrofon wyraźnie głośniejszy niż przewidywane echo
+                    let micV = 0, echoV = 0;
+                    for (let k = vLo; k <= vHi; k++) {
+                        const pr = 0.5 * refHist[p0 + k] + 0.25 * refHist[pA + k] + 0.25 * refHist[pB + k];
+                        micV += mRe[k] * mRe[k] + mIm[k] * mIm[k];
+                        echoV += H2[k] * pr;
+                    }
+                    const learning = refActiveFrames < 300; // pierwsze ~1.5 s: szybka nauka
+                    const nearEnd = !learning && echoV > 0 && micV > echoV * 2.5;
+                    stats.nearEnd = nearEnd;
+
+                    for (let k = 0; k < K; k++) {
+                        const pm = mRe[k] * mRe[k] + mIm[k] * mIm[k];
+                        const pr = 0.5 * refHist[p0 + k] + 0.25 * refHist[pA + k] + 0.25 * refHist[pB + k];
+                        if (refOn && !nearEnd) {
+                            const a = learning ? 0.95 : 0.993;
+                            SM[k] = a * SM[k] + (1 - a) * pm;
+                            SR[k] = a * SR[k] + (1 - a) * pr;
+                            if (SR[k] > 1e-14) H2[k] = Math.min(1e6, SM[k] / SR[k]);
+                        }
+                        PmS[k] = 0.5 * PmS[k] + 0.5 * pm;
+                        PeS[k] = 0.5 * PeS[k] + 0.5 * H2[k] * pr;
+                        let g = 1;
+                        if (!bypass && refOn && PmS[k] > 1e-14) {
+                            // przy płaczu odejmujemy ostrożniej, żeby nie "zjadać" głosu dziecka
+                            const beta = nearEnd ? 1.4 : BETA;
+                            g = Math.sqrt(Math.max(GMIN * GMIN, 1 - (beta * PeS[k]) / PmS[k]));
+                        }
+                        // wygładzanie w czasie: szybko w górę (płacz), wolniej w dół (mniej "bulgotania")
+                        G[k] = g > Gprev[k] ? 0.3 * Gprev[k] + 0.7 * g : 0.6 * Gprev[k] + 0.4 * g;
+                    }
+                    // wygładzanie w częstotliwości (3 prążki)
+                    for (let k = 0; k < K; k++) {
+                        const gs = (G[Math.max(0, k - 1)] + 2 * G[k] + G[Math.min(K - 1, k + 1)]) / 4;
+                        Gprev[k] = G[k];
+                        mRe[k] *= gs; mIm[k] *= gs;
+                        if (k > 0 && k < N / 2) { mRe[N - k] = mRe[k]; mIm[N - k] = -mIm[k]; }
+                    }
+                    fft(mRe, mIm, true);
+                    for (let i = 0; i < N; i++) outAcc[i] += (mRe[i] / N) * win[i] * WNORM;
+
+                    histPos = (histPos + 1) % MAX_LAG;
+                    frames++;
+                }
+
+                return {
+                    stats,
+                    setBypass(v) { bypass = !!v; },
+                    // mic, ref: Float32Array tej samej długości; out: Float32Array (stałe opóźnienie ok. 21 ms)
+                    process(mic, ref, out) {
+                        for (let i = 0; i < mic.length; i++) {
+                            inMic[inPos] = mic[i];
+                            inRef[inPos] = ref ? ref[i] : 0;
+                            inPos = (inPos + 1) % N;
+                            if (++hopCount >= HOP) {
+                                hopCount = 0;
+                                processFrame();
+                                for (let h = 0; h < HOP; h++) { q[qw] = outAcc[h]; qw = (qw + 1) % Q; }
+                                qCount += HOP;
+                                outAcc.copyWithin(0, HOP, N);
+                                outAcc.fill(0, N - HOP, N);
+                            }
+                            if (qCount > 0) { out[i] = q[qr]; qr = (qr + 1) % Q; qCount--; }
+                            else out[i] = 0;
+                        }
+                    }
+                };
+            }
+
 
             // Rdzeń analizy mikrofonu (wspólny dla AudioWorkletu i trybu awaryjnego ScriptProcessor).
             // Ramka 2048 próbek z oknem Hanna, skok 2048 (bez nakładania — wystarcza do detekcji, połowa kosztu), FFT 4096.
@@ -1577,6 +1803,7 @@
                 liveCode: '',
                 receiverCode: '',
                 receiverVolume: 1.0,
+                receiverClean: true,    // prośba do nadajnika: wycinaj grany szum
                 roomVoiceDb: null,      // poziom tła pasma głosu z kalibracji (dB)
                 roomBandsDb: null,      // obwiednia widma tła z kalibracji (dB, NUM_BANDS)
                 micGain: 2.5,
@@ -2235,7 +2462,8 @@
                 if (workletLoadedSet.has(audioCtx)) return true;
                 let blobUrl = null;
                 try {
-                    const moduleCode = RECORDER_WORKLET_CODE + '\n' + szCreateDetector.toString() + '\n' + DETECTOR_WORKLET_CODE;
+                    const moduleCode = RECORDER_WORKLET_CODE + '\n' + szCreateDetector.toString() + '\n' + DETECTOR_WORKLET_CODE
+                        + '\n' + szCreateEchoSuppressor.toString() + '\n' + ECHO_WORKLET_CODE;
                     blobUrl = URL.createObjectURL(new Blob([moduleCode], { type: 'application/javascript' }));
                     await audioCtx.audioWorklet.addModule(blobUrl);
                     workletLoadedSet.add(audioCtx);
@@ -2390,6 +2618,10 @@
                     micMonitoringConnected = true;
                     micGainNode.connect(det);
                 } catch (e) {}
+                if (state.liveShare) {
+                    await setupLiveEcho();
+                    liveOnMicStreamChanged();
+                }
             }
 
             async function manualResetAudioEngine() {
@@ -3147,7 +3379,8 @@
                         liveShare: state.liveShare,
                         liveCode: state.liveCode,
                         receiverCode: state.receiverCode,
-                        receiverVolume: state.receiverVolume
+                        receiverVolume: state.receiverVolume,
+                        receiverClean: state.receiverClean
                     }));
                 } catch (e) {}
             }
@@ -3179,6 +3412,7 @@
                         if (typeof s.liveCode === 'string') state.liveCode = s.liveCode;
                         if (typeof s.receiverCode === 'string') state.receiverCode = s.receiverCode;
                         if (typeof s.receiverVolume === 'number') state.receiverVolume = Math.min(3, Math.max(0, s.receiverVolume));
+                        if (typeof s.receiverClean === 'boolean') state.receiverClean = s.receiverClean;
                     }
                 } catch (e) {}
 
@@ -4338,6 +4572,7 @@
 
                 fadeGain.connect(masterGain);
                 masterGain.connect(audioCtx.destination);
+                liveConnectReference(masterGain);
                 return fadeGain;
             }
 
@@ -5329,6 +5564,7 @@
             // var (nie const): haki w starszych funkcjach mogą się wywołać, zanim ta linia się wykona
             var live = {
                 peer: null, conns: new Map(), calls: new Map(), retryTimer: null, statusTimer: null,
+                echoNode: null, dest: null, clean: true, echoLagMs: 0,
                 rx: { peer: null, conn: null, call: null, stream: null, audioEl: null, gain: null, analyser: null,
                       src: null, levelTimer: null, retryTimer: null, lastMsgAt: 0, lostWarned: false, wanted: false, wakeLock: null }
             };
@@ -5425,7 +5661,9 @@
                     fading: !!state.isFadingOut,
                     listening: !!state.isListening,
                     sound: s ? s.name : (c ? c.name : ''),
-                    remaining: state.remainingSeconds || 0
+                    remaining: state.remainingSeconds || 0,
+                    clean: !!(live.clean && live.echoNode),
+                    echoLagMs: live.echoLagMs || 0
                 };
             }
 
@@ -5433,8 +5671,63 @@
                 live.conns.forEach(conn => { try { if (conn.open) conn.send(msg); } catch (e) {} });
             }
 
+            // --- Odejmowanie granego szumu (nadajnik) ---
+            function liveConnectReference(node) {
+                if (!live || !live.echoNode || !node) return;
+                try { if (live.echoNode.context === node.context) node.connect(live.echoNode, 0, 1); } catch (e) {}
+            }
+
+            function teardownLiveEcho() {
+                if (!live) return;
+                if (live.echoNode) { try { live.echoNode.port.onmessage = null; live.echoNode.disconnect(); } catch (e) {} }
+                live.echoNode = null;
+                live.dest = null;
+            }
+
+            async function setupLiveEcho() {
+                if (!audioCtx || !micSource) return false;
+                if (live.echoNode && live.echoNode.context === audioCtx && live.dest) {
+                    try { micSource.connect(live.echoNode, 0, 0); } catch (e) {}
+                    return true;
+                }
+                teardownLiveEcho();
+                const hasWorklet = await ensureRecorderWorkletLoaded();
+                if (!hasWorklet || !window.AudioWorkletNode || !audioCtx.createMediaStreamDestination) return false;
+                try {
+                    const node = new AudioWorkletNode(audioCtx, 'szumis-echo-processor', {
+                        numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [1],
+                        channelCount: 1, channelCountMode: 'explicit', channelInterpretation: 'speakers'
+                    });
+                    node.port.onmessage = (e) => { if (e.data && typeof e.data.lagMs === 'number') live.echoLagMs = e.data.lagMs; };
+                    node.port.postMessage({ bypass: !live.clean });
+                    const dest = audioCtx.createMediaStreamDestination();
+                    micSource.connect(node, 0, 0);
+                    node.connect(dest);
+                    live.echoNode = node;
+                    live.dest = dest;
+                    liveConnectReference(masterGain);
+                    return true;
+                } catch (e) {
+                    teardownLiveEcho();
+                    return false;
+                }
+            }
+
+            function liveSetClean(on) {
+                live.clean = !!on;
+                if (live.echoNode) { try { live.echoNode.port.postMessage({ bypass: !live.clean }); } catch (e) {} }
+                liveNotifyStatusChanged();
+            }
+
+            // Strumień wysyłany do rodzica: po odejmowaniu szumu, a gdy to niemożliwe — surowy mikrofon
+            function liveOutgoingStream() {
+                if (live.dest && live.dest.stream && live.dest.stream.getAudioTracks().length) return live.dest.stream;
+                return micStream;
+            }
+
             function liveCurrentTrack() {
-                return micStream ? micStream.getAudioTracks().find(t => t.readyState === 'live') || null : null;
+                const st = liveOutgoingStream();
+                return st ? st.getAudioTracks().find(t => t.readyState === 'live') || null : null;
             }
 
             // Po ponownym otwarciu mikrofonu (np. nagrywanie własnego szumu) podmieniamy ścieżkę w aktywnych połączeniach
@@ -5453,11 +5746,11 @@
             }
 
             function liveCallReceiver(conn) {
-                if (!live.peer || !micStream) return;
+                if (!live.peer || !liveOutgoingStream()) return;
                 const old = live.calls.get(conn.peer);
                 if (old) { try { old.close(); } catch (e) {} }
                 try {
-                    const call = live.peer.call(conn.peer, micStream);
+                    const call = live.peer.call(conn.peer, liveOutgoingStream());
                     if (!call) return;
                     live.calls.set(conn.peer, call);
                     call.on('close', () => { if (live.calls.get(conn.peer) === call) live.calls.delete(conn.peer); });
@@ -5476,6 +5769,7 @@
                     liveShareStatus('Brak dostępu do mikrofonu — nadawanie niemożliwe', 'reason-line warn');
                     return;
                 }
+                await setupLiveEcho();
                 liveShareStatus('Łączę z serwerem...');
                 const loaded = await ensurePeerJs();
                 if (!loaded || !state.liveShare) {
@@ -5500,6 +5794,7 @@
                     conn.on('data', (msg) => {
                         // odbiornik prosi o ponowne połączenie audio (np. po wybudzeniu telefonu)
                         if (msg && msg.type === 'need-audio') liveCallReceiver(conn);
+                        if (msg && msg.type === 'set-clean') liveSetClean(msg.on);
                     });
                     const drop = () => {
                         if (live.conns.get(conn.peer) === conn) live.conns.delete(conn.peer);
@@ -5540,7 +5835,7 @@
                 live.conns.clear();
                 if (live.peer) { try { live.peer.destroy(); } catch (e) {} }
                 live.peer = null;
-                if (!keepRetry) liveShareStatus('Wyłączone');
+                if (!keepRetry) { teardownLiveEcho(); liveShareStatus('Wyłączone'); }
             }
 
             let liveStatusDebounce = null;
@@ -5612,6 +5907,7 @@
                     if (msg.playing) parts.push(`gra: ${msg.sound || 'szum'}${msg.fading ? ' (wycisza się)' : ''}`);
                     else parts.push('szum wyłączony');
                     if (msg.listening) parts.push('nasłuch płaczu włączony');
+                    if (msg.playing) parts.push(msg.clean ? 'szum wycinany ✓' : 'szum nie jest wycinany');
                     const elR = document.getElementById('receiverRemoteState');
                     if (elR) elR.textContent = 'Telefon przy łóżeczku: ' + parts.join(' • ');
                 } else if (msg.type === 'cry') {
@@ -5713,6 +6009,7 @@
                     conn.on('open', () => {
                         rx.lastMsgAt = Date.now();
                         rxStatus('Połączono — czekam na dźwięk...', 'reason-line ok');
+                        try { conn.send({ type: 'set-clean', on: state.receiverClean }); } catch (e) {}
                     });
                     conn.on('data', rxHandleMessage);
                     conn.on('close', () => { if (rx.conn === conn && rx.wanted) { rxStatus('Rozłączono — ponawiam...', 'reason-line warn'); rxReconnect(); } });
@@ -5790,6 +6087,7 @@
                 document.getElementById('receiverCode').value = formatLiveCode(state.receiverCode);
                 document.getElementById('receiverVolume').value = Math.round(state.receiverVolume * 100);
                 document.getElementById('receiverVolVal').textContent = Math.round(state.receiverVolume * 100) + '%';
+                document.getElementById('toggleReceiverClean').checked = state.receiverClean !== false;
             }
 
             async function copyText(text) {
@@ -5853,6 +6151,12 @@
                     if (live.rx.gain && audioCtx) live.rx.gain.gain.setTargetAtTime(state.receiverVolume, audioCtx.currentTime, 0.05);
                 });
                 document.getElementById('receiverVolume').addEventListener('change', saveSettings);
+                document.getElementById('toggleReceiverClean').addEventListener('change', (e) => {
+                    state.receiverClean = e.target.checked;
+                    saveSettings();
+                    const c = live.rx.conn;
+                    if (c && c.open) { try { c.send({ type: 'set-clean', on: state.receiverClean }); } catch (er) {} }
+                });
 
                 // Po powrocie do aplikacji odbiornik od razu sprawdza połączenie
                 document.addEventListener('visibilitychange', () => {
