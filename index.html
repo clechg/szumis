@@ -939,7 +939,7 @@
 
             <div class="meters-box">
                 <div class="field-row" style="margin-bottom:0;">
-                    <span style="color:var(--muted);">Głośność w paśmie dziecka (300–1600 Hz)</span>
+                    <span style="color:var(--muted);">Głośność ponad tło pokoju (pasmo głosu)</span>
                     <span id="meterLevelText" class="mono" style="color:var(--sky); font-weight:700;">0%</span>
                 </div>
                 <div class="meter-bar-bg"><div id="meterLevelBar" class="meter-bar-fill fill-sky"></div></div>
@@ -1035,6 +1035,73 @@
                     </label>
                 </div>
             </details>
+        </section>
+
+        <!-- KARTA: NIANIA — POWIADOMIENIA I PODGLĄD NA ŻYWO -->
+        <section class="glass-card">
+            <h2 class="card-h2">📡 Niania: powiadomienia i dźwięk na żywo</h2>
+            <p class="card-sub">Telefon przy łóżeczku daje znać o płaczu i może nadawać dźwięk z pokoju na drugi telefon</p>
+
+            <div class="sub-panel">
+                <div class="sub-panel-title">🔔 Powiadomienie o płaczu na inny telefon</div>
+                <select id="notifyMode" class="text-input" style="margin-bottom:0.5rem;">
+                    <option value="off">Wyłączone</option>
+                    <option value="ntfy">ntfy (aplikacja ntfy na drugim telefonie)</option>
+                    <option value="webhook">Webhook (np. Home Assistant)</option>
+                </select>
+                <div id="notifyNtfyBox" class="hidden">
+                    <div class="field-row"><span>Temat ntfy (wpisz go w aplikacji ntfy → Subskrybuj)</span></div>
+                    <div style="display:flex; gap:0.4rem;">
+                        <input id="ntfyTopic" type="text" maxlength="64" class="text-input mono" autocomplete="off" spellcheck="false">
+                        <button id="btnCopyNtfy" type="button" class="soft-btn">Kopiuj</button>
+                    </div>
+                    <div class="field-note">Temat działa jak hasło — kto go zna, dostanie powiadomienia. Na iPhonie ntfy bywa zawodne w tle; tam pewniejszy jest webhook do Home Assistant.</div>
+                </div>
+                <div id="notifyWebhookBox" class="hidden">
+                    <div class="field-row"><span>Adres webhooka (musi zaczynać się od https://)</span></div>
+                    <input id="webhookUrl" type="url" class="text-input mono" placeholder="https://…/api/webhook/szumis_placz" autocomplete="off" spellcheck="false">
+                    <div class="field-note">Przy płaczu Szumiś wywoła ten adres (POST). W Home Assistant: automatyzacja z wyzwalaczem „Webhook” (wyłącz „Tylko sieć lokalna”, jeśli adres idzie przez chmurę) → akcja „powiadom telefon” ze stałym tekstem.</div>
+                </div>
+                <button id="btnTestNotify" type="button" class="dark-outline-btn hidden" style="margin-top:0.5rem;">Wyślij powiadomienie testowe</button>
+            </div>
+
+            <div class="sub-panel">
+                <div class="sub-panel-title">🎙️ Ten telefon jest przy łóżeczku — nadawaj dźwięk na żywo</div>
+                <label class="check-row">
+                    <div>
+                        <div style="font-size:0.72rem; font-weight:600;">Udostępniaj dźwięk z pokoju</div>
+                        <div class="field-note">Mikrofon pozostaje włączony cały czas. Połączenie jest bezpośrednie i szyfrowane (WebRTC); najlepiej działa, gdy oba telefony są w tej samej sieci Wi-Fi.</div>
+                    </div>
+                    <input type="checkbox" id="toggleLiveShare">
+                </label>
+                <div id="liveShareBox" class="hidden" style="margin-top:0.5rem;">
+                    <div class="field-row"><span>Kod do wpisania na telefonie rodzica</span></div>
+                    <div style="display:flex; gap:0.4rem; align-items:center;">
+                        <div id="liveCodeText" class="mono" style="font-size:1.25rem; font-weight:800; letter-spacing:0.08em; color:var(--amber); flex:1;">—</div>
+                        <button id="btnCopyLiveCode" type="button" class="soft-btn">Kopiuj</button>
+                        <button id="btnNewLiveCode" type="button" class="soft-btn">Nowy kod</button>
+                    </div>
+                    <div id="liveShareStatus" class="reason-line">Wyłączone</div>
+                </div>
+            </div>
+
+            <div class="sub-panel">
+                <div class="sub-panel-title">👂 Ten telefon jest u rodzica — słuchaj na żywo</div>
+                <div style="display:flex; gap:0.4rem;">
+                    <input id="receiverCode" type="text" maxlength="11" class="text-input mono" placeholder="np. K7P-4QX-9MD" autocomplete="off" spellcheck="false" style="text-transform:uppercase;">
+                    <button id="btnReceiverConnect" type="button" class="sky-btn" style="white-space:nowrap;">Połącz</button>
+                </div>
+                <div id="receiverStatus" class="reason-line">Nie połączono</div>
+                <div id="receiverPanel" class="hidden">
+                    <div id="receiverAlert" class="hidden" style="margin:0.5rem 0; padding:0.6rem; border-radius:0.75rem; background:rgba(239,68,68,0.18); border:1px solid rgba(239,68,68,0.5); color:#fecaca; font-weight:700; font-size:0.8rem; text-align:center;"></div>
+                    <div class="field-row"><span>Poziom dźwięku w pokoju dziecka</span><span id="receiverLevelText" class="mono">0%</span></div>
+                    <div class="meter-bar-bg"><div id="receiverLevelBar" class="meter-bar-fill fill-sky" style="width:0%"></div></div>
+                    <div id="receiverRemoteState" class="field-note" style="margin-top:0.35rem;">—</div>
+                    <div class="field-row" style="margin-top:0.5rem;"><span>Głośność odsłuchu</span><span id="receiverVolVal" class="mono">100%</span></div>
+                    <input id="receiverVolume" type="range" min="0" max="300" value="100">
+                    <div class="field-note">Zostaw tę stronę otwartą (najlepiej z włączonym ekranem lub trybem nocnym). Przy płaczu telefon zawibruje i zapiszczy, a przy utracie połączenia pokaże ostrzeżenie.</div>
+                </div>
+            </div>
         </section>
 
         <!-- KARTA 4: STATYSTYKI UŻYTKOWANIA (DNI -> GODZINY -> ZBIORCZE) -->
@@ -1472,7 +1539,9 @@
                 { id: 'pink', name: 'Szum różowy', desc: 'Jedwabisty, naturalny', icon: '🌸' },
                 { id: 'white', name: 'Suszarka (biały)', desc: 'Jasny pęd powietrza', icon: '💨' },
                 { id: 'brown', name: 'Głęboki ocean', desc: 'Ciepłe, niskie fale', icon: '🌊' },
-                { id: 'rain', name: 'Deszcz za oknem', desc: 'Szum + miękkie krople', icon: '🌧️' }
+                { id: 'rain', name: 'Deszcz za oknem', desc: 'Szum + miękkie krople', icon: '🌧️' },
+                { id: 'car', name: 'Jazda autem', desc: 'Niski pomruk drogi', icon: '🚗' },
+                { id: 'purr', name: 'Mruczenie kota', desc: 'Ciepły, rytmiczny pomruk', icon: '🐈' }
             ];
 
             const SENS_LABELS = {
@@ -1501,6 +1570,13 @@
                 remainingSeconds: 0,
                 timerInterval: null,
 
+                notifyMode: 'off',      // 'off' | 'ntfy' | 'webhook'
+                ntfyTopic: '',
+                webhookUrl: '',
+                liveShare: false,       // ten telefon nadaje dźwięk na żywo
+                liveCode: '',
+                receiverCode: '',
+                receiverVolume: 1.0,
                 roomVoiceDb: null,      // poziom tła pasma głosu z kalibracji (dB)
                 roomBandsDb: null,      // obwiednia widma tła z kalibracji (dB, NUM_BANDS)
                 micGain: 2.5,
@@ -2112,7 +2188,7 @@
             }
 
             function releaseMicIfUnused() {
-                if (!state.isListening && !state.autoListen && !state.isCalibrating && !state.isRecordingCustomSound) {
+                if (!state.isListening && !state.autoListen && !state.isCalibrating && !state.isRecordingCustomSound && !state.liveShare) {
                     if (micStream) {
                         micStream.getTracks().forEach(t => t.stop());
                         micStream = null;
@@ -2432,6 +2508,7 @@
             }
 
             async function releaseWakeLock() {
+                if (live && live.rx.wanted) return; // telefon rodzica słucha na żywo — ekran ma nie gasnąć
                 if (wakeLock) {
                     try { await wakeLock.release(); } catch (e) {}
                     wakeLock = null;
@@ -3063,7 +3140,14 @@
                         micAgc: state.micAgc,
                         sensitivity: state.sensitivity,
                         requiredMatch: state.requiredMatch,
-                        requiredDuration: state.requiredDuration
+                        requiredDuration: state.requiredDuration,
+                        notifyMode: state.notifyMode,
+                        ntfyTopic: state.ntfyTopic,
+                        webhookUrl: state.webhookUrl,
+                        liveShare: state.liveShare,
+                        liveCode: state.liveCode,
+                        receiverCode: state.receiverCode,
+                        receiverVolume: state.receiverVolume
                     }));
                 } catch (e) {}
             }
@@ -3088,6 +3172,13 @@
                         if (typeof s.sensitivity === 'number') state.sensitivity = s.sensitivity;
                         if (typeof s.requiredMatch === 'number') state.requiredMatch = s.requiredMatch;
                         if (typeof s.requiredDuration === 'number') state.requiredDuration = s.requiredDuration;
+                        if (['off', 'ntfy', 'webhook'].includes(s.notifyMode)) state.notifyMode = s.notifyMode;
+                        if (typeof s.ntfyTopic === 'string') state.ntfyTopic = s.ntfyTopic;
+                        if (typeof s.webhookUrl === 'string') state.webhookUrl = s.webhookUrl;
+                        if (typeof s.liveShare === 'boolean') state.liveShare = s.liveShare;
+                        if (typeof s.liveCode === 'string') state.liveCode = s.liveCode;
+                        if (typeof s.receiverCode === 'string') state.receiverCode = s.receiverCode;
+                        if (typeof s.receiverVolume === 'number') state.receiverVolume = Math.min(3, Math.max(0, s.receiverVolume));
                     }
                 } catch (e) {}
 
@@ -3391,6 +3482,7 @@
             }
 
             function updateStatusUI() {
+                liveNotifyStatusChanged();
                 el.ambientGlow.classList.remove('playing', 'listening');
                 el.zzzGroup.classList.add('hidden');
                 el.radarWaves.classList.add('hidden');
@@ -4006,13 +4098,101 @@
                 return raw;
             }
 
+            // 7. JAZDA AUTEM: szum opon (środek pasma), niski pomruk silnika, ledwie słyszalny wiatr; wolne falowanie nawierzchni
+            function synthCar(sr) {
+                const loopSec = 30;
+                const n = Math.floor(sr * loopSec);
+                const pink = pinkLoop(makeNoise(n), sr);
+                let tyre = filterLoop(pink, sr, 'lowpass', 1100, 0.6);
+                tyre = filterLoop(tyre, sr, 'peaking', 420, 0.8, 5);
+                const cabin = filterLoop(brownLoop(makeNoise(n), sr, 90), sr, 'lowpass', 320, 0.7);
+                let cRms = 0;
+                for (let i = 0; i < n; i++) cRms += cabin[i] * cabin[i];
+                cRms = Math.sqrt(cRms / n) || 1;
+                const wind = filterLoop(makeNoise(n), sr, 'bandpass', 2200, 0.9);
+
+                const f0 = loopFreq(68, loopSec); // ~2000 obr/min, 4 cylindry
+                const rpmF = loopFreq(0.05, loopSec);
+                const roadF1 = loopFreq(0.13, loopSec), roadF2 = loopFreq(0.31, loopSec);
+                const raw = new Float32Array(n);
+                let ph = 0;
+                for (let i = 0; i < n; i++) {
+                    const t = i / sr;
+                    const f = f0 * (1 + 0.02 * Math.sin(2 * Math.PI * rpmF * t));
+                    ph += (2 * Math.PI * f) / sr;
+                    const engine = Math.sin(ph) * 0.5 + Math.sin(2 * ph + 0.3) * 0.35 + Math.sin(3 * ph + 0.9) * 0.2 + Math.sin(4 * ph + 1.7) * 0.1;
+                    const road = 1 + 0.07 * Math.sin(2 * Math.PI * roadF1 * t) + 0.04 * Math.sin(2 * Math.PI * roadF2 * t + 0.8);
+                    raw[i] = tyre[i] * 0.95 * road + (cabin[i] / cRms) * 0.08 + wind[i] * 0.05 + engine * 0.012;
+                }
+                return raw;
+            }
+
+            // 8. MRUCZENIE KOTA: ok. 25 impulsów/s, wdech i wydech o nieco innej wysokości, spokojny rytm oddechu
+            function synthPurr(sr) {
+                const breaths = [];
+                let loopSec = 0;
+                for (let b = 0; b < 8; b++) {
+                    const inh = 1.15 + Math.random() * 0.2;
+                    const exh = 1.55 + Math.random() * 0.25;
+                    const gapA = 0.12 + Math.random() * 0.05;
+                    const gapB = 0.18 + Math.random() * 0.08;
+                    breaths.push({ inh, exh, gapA, gapB, amp: 0.9 + Math.random() * 0.15 });
+                    loopSec += inh + gapA + exh + gapB;
+                }
+                const n = Math.floor(sr * loopSec);
+                const raw = new Float32Array(n);
+
+                // Ciche tło (żeby przerwy nie były martwą ciszą)
+                const bed = filterLoop(pinkLoop(makeNoise(n), sr), sr, 'lowpass', 900, 0.7);
+                for (let i = 0; i < n; i++) raw[i] = bed[i] * 0.04;
+
+                // Pojedynczy impuls krtani: krótki zryw szumu + wygaszony rezonans "ciała"
+                const pulseLen = Math.floor(sr * 0.035);
+                const makePulse = (bodyHz) => {
+                    const p = new Float32Array(pulseLen);
+                    let phb = 0;
+                    for (let k = 0; k < pulseLen; k++) {
+                        const t = k / sr;
+                        const att = k < sr * 0.002 ? 0.5 - 0.5 * Math.cos((Math.PI * k) / (sr * 0.002)) : 1;
+                        const tail = k > pulseLen * 0.8 ? 0.5 + 0.5 * Math.cos((Math.PI * (k - pulseLen * 0.8)) / (pulseLen * 0.2)) : 1;
+                        phb += (2 * Math.PI * bodyHz) / sr;
+                        p[k] = ((Math.random() * 2 - 1) * Math.exp(-t / 0.005) * 0.7 + Math.sin(phb) * Math.exp(-t / 0.009)) * att * tail;
+                    }
+                    return p;
+                };
+
+                const pulses = new Float32Array(n);
+                let cursor = 0;
+                const phase = (durSec, rate, bodyHz, amp, startSec) => {
+                    let t = 0;
+                    while (t < durSec) {
+                        const u = t / durSec;
+                        const env = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, u))), 0.6) * amp;
+                        const jitter = 1 + (Math.random() - 0.5) * 0.06;
+                        addCircular(pulses, Math.floor((startSec + t) * sr), makePulse(bodyHz * (0.95 + Math.random() * 0.1)), env * (0.85 + Math.random() * 0.3));
+                        t += jitter / rate;
+                    }
+                };
+                for (const b of breaths) {
+                    phase(b.inh, 26.5, 170, b.amp * 0.8, cursor);          // wdech: trochę wyżej i ciszej
+                    cursor += b.inh + b.gapA;
+                    phase(b.exh, 23.5, 140, b.amp, cursor);                // wydech: niżej i pełniej
+                    cursor += b.exh + b.gapB;
+                }
+                const shaped = filterLoop(filterLoop(pulses, sr, 'lowpass', 1400, 0.7), sr, 'peaking', 320, 0.9, 4);
+                for (let i = 0; i < n; i++) raw[i] += shaped[i];
+                return raw;
+            }
+
             const BUILTIN_SYNTHS = {
                 womb:  { fn: synthWomb,  rms: TARGET_RMS * 1.04, crest: 2.1, limMs: 8, postLp: 2000 },
                 shush: { fn: synthShush, rms: TARGET_RMS * 1.05, crest: 2.4, limMs: 3 },
                 white: { fn: synthDryer, rms: TARGET_RMS * 0.96, crest: 2.4, limMs: 1.5 },
                 pink:  { fn: synthPink,  rms: TARGET_RMS,        crest: 2.4, limMs: 2 },
                 brown: { fn: synthOcean, rms: TARGET_RMS * 1.04, crest: 2.5, limMs: 5, postLp: 2600 },
-                rain:  { fn: synthRain,  rms: TARGET_RMS * 0.98, crest: 2.5, limMs: 1.5 }
+                rain:  { fn: synthRain,  rms: TARGET_RMS * 0.98, crest: 2.5, limMs: 1.5 },
+                car:   { fn: synthCar,   rms: TARGET_RMS * 1.02, crest: 2.5, limMs: 4, postLp: 3000 },
+                purr:  { fn: synthPurr,  rms: TARGET_RMS * 1.0,  crest: 2.6, limMs: 4 }
             };
 
             function getBuiltinLoopData(type, sr, speakerEq) {
@@ -4833,6 +5013,7 @@
                         micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
                         micStreamIsRawStudio = false;
                     }
+                    liveOnMicStreamChanged();
 
                     let needRestartSound = false;
                     try {
@@ -5005,6 +5186,7 @@
                 if (confirmed) {
                     stopListeningLoopOnly();
                     addWakeLog(matchPct, ev.bestName || 'Płacz');
+                    liveOnCryDetected(matchPct, ev.bestName || 'Płacz');
                     showToast(`Wykryto płacz dziecka (${matchPct}%) — włączam szum`, 'warn');
                     const reSootheMinutes = state.timerMinutes > 0 ? state.timerMinutes : 20;
                     startSound(reSootheMinutes);
@@ -5131,6 +5313,565 @@
 
                 if (wasListening) startListening();
                 else { releaseMicIfUnused(); syncIosBackgroundSession(false); updateStatusUI(); }
+            }
+
+            // =====================================================================================
+            // --- NIANIA: POWIADOMIENIA O PŁACZU + DŹWIĘK NA ŻYWO (WebRTC przez PeerJS) ---
+            // =====================================================================================
+            // Nadajnik (telefon przy łóżeczku) ma stały identyfikator zbudowany z kodu; odbiornik (telefon rodzica)
+            // łączy się kanałem danych, a nadajnik odpowiada połączeniem audio z mikrofonu. Sygnalizacja idzie przez
+            // publiczny serwer PeerJS, sam dźwięk — bezpośrednio między telefonami (DTLS-SRTP).
+            const PEERJS_URL = window.SZUMIS_PEERJS_URL || 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
+            const PEER_ID_PREFIX = 'szumis-v1-';
+            const LIVE_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // bez 0/O, 1/I/L
+            const NOTIFY_MIN_INTERVAL_MS = 60000;
+
+            // var (nie const): haki w starszych funkcjach mogą się wywołać, zanim ta linia się wykona
+            var live = {
+                peer: null, conns: new Map(), calls: new Map(), retryTimer: null, statusTimer: null,
+                rx: { peer: null, conn: null, call: null, stream: null, audioEl: null, gain: null, analyser: null,
+                      src: null, levelTimer: null, retryTimer: null, lastMsgAt: 0, lostWarned: false, wanted: false, wakeLock: null }
+            };
+            let lastNotifyAt = 0;
+            let peerJsPromise = null;
+
+            function randomCode(len) {
+                const buf = new Uint32Array(len);
+                crypto.getRandomValues(buf);
+                let s = '';
+                for (let i = 0; i < len; i++) s += LIVE_CODE_ALPHABET[buf[i] % LIVE_CODE_ALPHABET.length];
+                return s;
+            }
+            const formatLiveCode = (c) => (c || '').replace(/(.{3})(?=.)/g, '$1-');
+            const normalizeLiveCode = (c) => (c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            const peerIdFromCode = (c) => PEER_ID_PREFIX + normalizeLiveCode(c).toLowerCase();
+
+            function ensurePeerJs() {
+                if (window.Peer) return Promise.resolve(true);
+                if (peerJsPromise) return peerJsPromise;
+                peerJsPromise = new Promise((resolve) => {
+                    const s = document.createElement('script');
+                    s.src = PEERJS_URL;
+                    s.async = true;
+                    s.onload = () => resolve(!!window.Peer);
+                    s.onerror = () => { peerJsPromise = null; resolve(false); };
+                    document.head.appendChild(s);
+                });
+                return peerJsPromise;
+            }
+
+            function peerOptions() {
+                return Object.assign({ debug: 0 }, window.SZUMIS_PEER_OPTS || {});
+            }
+
+            // ---------- Powiadomienia ----------
+            async function sendCryNotification(matchPct, label, isTest = false) {
+                const mode = state.notifyMode;
+                if (mode === 'off') return false;
+                if (!isTest) {
+                    if (Date.now() - lastNotifyAt < NOTIFY_MIN_INTERVAL_MS) return false;
+                    lastNotifyAt = Date.now();
+                }
+                const time = new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+                const title = isTest ? 'Szumiś: test powiadomienia' : 'Szumiś: płacz dziecka 👶';
+                const message = isTest
+                    ? `Powiadomienia działają (${time}).`
+                    : `Wykryto płacz o ${time} (${matchPct}%). Włączono kojący szum.`;
+                try {
+                    if (mode === 'ntfy') {
+                        const topic = (state.ntfyTopic || '').trim();
+                        if (!topic) return false;
+                        // Publikacja JSON na adres główny: zwykły POST bez własnych nagłówków (bez problemów z CORS)
+                        const res = await fetch('https://ntfy.sh/', {
+                            method: 'POST',
+                            body: JSON.stringify({ topic, title, message, priority: isTest ? 3 : 5, tags: ['baby'] })
+                        });
+                        return res.ok;
+                    }
+                    if (mode === 'webhook') {
+                        const url = (state.webhookUrl || '').trim();
+                        if (!/^https:\/\//i.test(url)) return false;
+                        // no-cors: Home Assistant i inne webhooki nie muszą obsługiwać CORS (odpowiedzi i tak nie czytamy)
+                        await fetch(url, {
+                            method: 'POST',
+                            mode: 'no-cors',
+                            body: JSON.stringify({ event: isTest ? 'test' : 'cry', match: matchPct, label: label || '', time, title, message })
+                        });
+                        return true;
+                    }
+                } catch (e) {
+                    return false;
+                }
+                return false;
+            }
+
+            // ---------- Nadajnik (telefon przy łóżeczku) ----------
+            function liveShareStatus(text, cls = 'reason-line') {
+                const elS = document.getElementById('liveShareStatus');
+                if (elS) { elS.textContent = text; elS.className = cls; }
+            }
+
+            function liveListenerCountText() {
+                const n = live.conns.size;
+                return n === 0 ? 'Nadaje — czekam na telefon rodzica' : `Nadaje — słucha ${n} ${n === 1 ? 'telefon' : 'telefony'}`;
+            }
+
+            function liveRemoteStatus() {
+                const s = BUILTIN_SOUNDS.find(b => b.id === state.selectedSound);
+                const c = state.customSounds.find(b => b.id === state.selectedSound);
+                return {
+                    type: 'status',
+                    playing: !!state.isPlaying,
+                    fading: !!state.isFadingOut,
+                    listening: !!state.isListening,
+                    sound: s ? s.name : (c ? c.name : ''),
+                    remaining: state.remainingSeconds || 0
+                };
+            }
+
+            function liveBroadcast(msg) {
+                live.conns.forEach(conn => { try { if (conn.open) conn.send(msg); } catch (e) {} });
+            }
+
+            function liveCurrentTrack() {
+                return micStream ? micStream.getAudioTracks().find(t => t.readyState === 'live') || null : null;
+            }
+
+            // Po ponownym otwarciu mikrofonu (np. nagrywanie własnego szumu) podmieniamy ścieżkę w aktywnych połączeniach
+            function liveOnMicStreamChanged() {
+                if (!live) return;
+                const track = liveCurrentTrack();
+                if (!track) return;
+                live.calls.forEach(call => {
+                    try {
+                        const pc = call.peerConnection;
+                        if (!pc) return;
+                        const sender = pc.getSenders().find(s => !s.track || s.track.kind === 'audio');
+                        if (sender && sender.track !== track) sender.replaceTrack(track).catch(() => {});
+                    } catch (e) {}
+                });
+            }
+
+            function liveCallReceiver(conn) {
+                if (!live.peer || !micStream) return;
+                const old = live.calls.get(conn.peer);
+                if (old) { try { old.close(); } catch (e) {} }
+                try {
+                    const call = live.peer.call(conn.peer, micStream);
+                    if (!call) return;
+                    live.calls.set(conn.peer, call);
+                    call.on('close', () => { if (live.calls.get(conn.peer) === call) live.calls.delete(conn.peer); });
+                    call.on('error', () => {});
+                } catch (e) {}
+            }
+
+            async function startLiveShare() {
+                if (!state.liveShare) return;
+                if (live.peer && !live.peer.destroyed) return;
+                if (live.retryTimer) { clearTimeout(live.retryTimer); live.retryTimer = null; }
+                if (!state.liveCode) { state.liveCode = randomCode(9); saveSettings(); }
+
+                const micOk = await ensureMicrophone();
+                if (!micOk) {
+                    liveShareStatus('Brak dostępu do mikrofonu — nadawanie niemożliwe', 'reason-line warn');
+                    return;
+                }
+                liveShareStatus('Łączę z serwerem...');
+                const loaded = await ensurePeerJs();
+                if (!loaded || !state.liveShare) {
+                    if (state.liveShare) {
+                        liveShareStatus('Nie udało się załadować modułu połączeń (brak internetu?) — ponawiam...', 'reason-line warn');
+                        live.retryTimer = setTimeout(startLiveShare, 10000);
+                    }
+                    return;
+                }
+
+                const peer = new window.Peer(peerIdFromCode(state.liveCode), peerOptions());
+                live.peer = peer;
+
+                peer.on('open', () => liveShareStatus(liveListenerCountText(), 'reason-line ok'));
+                peer.on('connection', (conn) => {
+                    conn.on('open', () => {
+                        live.conns.set(conn.peer, conn);
+                        try { conn.send(liveRemoteStatus()); } catch (e) {}
+                        liveCallReceiver(conn);
+                        liveShareStatus(liveListenerCountText(), 'reason-line ok');
+                    });
+                    conn.on('data', (msg) => {
+                        // odbiornik prosi o ponowne połączenie audio (np. po wybudzeniu telefonu)
+                        if (msg && msg.type === 'need-audio') liveCallReceiver(conn);
+                    });
+                    const drop = () => {
+                        if (live.conns.get(conn.peer) === conn) live.conns.delete(conn.peer);
+                        const call = live.calls.get(conn.peer);
+                        if (call) { try { call.close(); } catch (e) {} live.calls.delete(conn.peer); }
+                        if (live.peer === peer && !peer.destroyed) liveShareStatus(liveListenerCountText(), 'reason-line ok');
+                    };
+                    conn.on('close', drop);
+                    conn.on('error', drop);
+                });
+                peer.on('disconnected', () => {
+                    if (live.peer === peer && !peer.destroyed && state.liveShare) {
+                        liveShareStatus('Utracono połączenie z serwerem — wznawiam...', 'reason-line warn');
+                        setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch (e) {} }, 3000);
+                    }
+                });
+                peer.on('error', (err) => {
+                    const type = err && err.type;
+                    if (type === 'peer-unavailable') return; // dotyczy pojedynczego odbiornika
+                    if (live.peer !== peer) return;
+                    let msg = 'Błąd połączenia — ponawiam za chwilę...';
+                    if (type === 'unavailable-id') msg = 'Ten kod jest jeszcze zajęty (np. stara karta) — ponawiam za chwilę...';
+                    liveShareStatus(msg, 'reason-line warn');
+                    stopLiveShare(true);
+                    live.retryTimer = setTimeout(startLiveShare, type === 'unavailable-id' ? 15000 : 8000);
+                });
+
+                if (live.statusTimer) clearInterval(live.statusTimer);
+                live.statusTimer = setInterval(() => liveBroadcast(liveRemoteStatus()), 10000); // także "jestem" dla odbiornika
+            }
+
+            function stopLiveShare(keepRetry = false) {
+                if (!keepRetry && live.retryTimer) { clearTimeout(live.retryTimer); live.retryTimer = null; }
+                if (live.statusTimer) { clearInterval(live.statusTimer); live.statusTimer = null; }
+                live.calls.forEach(c => { try { c.close(); } catch (e) {} });
+                live.conns.forEach(c => { try { c.close(); } catch (e) {} });
+                live.calls.clear();
+                live.conns.clear();
+                if (live.peer) { try { live.peer.destroy(); } catch (e) {} }
+                live.peer = null;
+                if (!keepRetry) liveShareStatus('Wyłączone');
+            }
+
+            let liveStatusDebounce = null;
+            function liveNotifyStatusChanged() {
+                if (!live || !live.conns.size) return;
+                if (liveStatusDebounce) clearTimeout(liveStatusDebounce);
+                liveStatusDebounce = setTimeout(() => liveBroadcast(liveRemoteStatus()), 300);
+            }
+
+            // Wywoływane przy potwierdzonym płaczu
+            function liveOnCryDetected(matchPct, label) {
+                liveBroadcast({ type: 'cry', match: matchPct, label: label || '', at: Date.now() });
+                sendCryNotification(matchPct, label);
+            }
+
+            // ---------- Odbiornik (telefon rodzica) ----------
+            function rxStatus(text, cls = 'reason-line') {
+                const elS = document.getElementById('receiverStatus');
+                if (elS) { elS.textContent = text; elS.className = cls; }
+            }
+
+            function rxShowAlert(text) {
+                const box = document.getElementById('receiverAlert');
+                if (!box) return;
+                if (!text) { box.classList.add('hidden'); return; }
+                box.textContent = text;
+                box.classList.remove('hidden');
+            }
+
+            function rxBeep(pattern) {
+                try {
+                    if (navigator.vibrate) navigator.vibrate(pattern === 'lost' ? [300, 150, 300] : [500, 200, 500, 200, 500]);
+                } catch (e) {}
+                try {
+                    if (!audioCtx || audioCtx.state === 'closed') return;
+                    const now = audioCtx.currentTime;
+                    const tones = pattern === 'lost' ? [440, 330] : [880, 1100, 880, 1100];
+                    tones.forEach((f, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.frequency.value = f;
+                        g.gain.setValueAtTime(0, now + i * 0.28);
+                        g.gain.linearRampToValueAtTime(0.25, now + i * 0.28 + 0.02);
+                        g.gain.linearRampToValueAtTime(0, now + i * 0.28 + 0.22);
+                        o.connect(g); g.connect(audioCtx.destination);
+                        o.start(now + i * 0.28); o.stop(now + i * 0.28 + 0.25);
+                    });
+                } catch (e) {}
+            }
+
+            function rxLocalNotification(title, body) {
+                try {
+                    if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
+                        new Notification(title, { body, tag: 'szumis-rx', renotify: true });
+                    }
+                } catch (e) {}
+            }
+
+            function rxHandleMessage(msg) {
+                if (!msg || typeof msg !== 'object') return;
+                live.rx.lastMsgAt = Date.now();
+                if (live.rx.lostWarned) {
+                    live.rx.lostWarned = false;
+                    rxShowAlert('');
+                    rxStatus('Połączono ponownie ✓', 'reason-line ok');
+                }
+                if (msg.type === 'status') {
+                    const parts = [];
+                    if (msg.playing) parts.push(`gra: ${msg.sound || 'szum'}${msg.fading ? ' (wycisza się)' : ''}`);
+                    else parts.push('szum wyłączony');
+                    if (msg.listening) parts.push('nasłuch płaczu włączony');
+                    const elR = document.getElementById('receiverRemoteState');
+                    if (elR) elR.textContent = 'Telefon przy łóżeczku: ' + parts.join(' • ');
+                } else if (msg.type === 'cry') {
+                    const t = new Date(msg.at || Date.now()).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+                    rxShowAlert(`👶 Płacz dziecka (${Math.round(Number(msg.match) || 0)}%) o ${t} — włączono szum`);
+                    rxBeep('cry');
+                    rxLocalNotification('Szumiś: płacz dziecka', `Wykryto płacz o ${t}`);
+                }
+            }
+
+            function rxAttachStream(stream) {
+                const rx = live.rx;
+                rx.stream = stream;
+                // <audio> z wyciszeniem jest potrzebne, by Chrome w ogóle "pompował" zdalny strumień do Web Audio;
+                // właściwy dźwięk idzie przez Web Audio (regulacja głośności ponad 100% + miernik poziomu).
+                if (!rx.audioEl) {
+                    rx.audioEl = document.createElement('audio');
+                    rx.audioEl.setAttribute('playsinline', '');
+                    rx.audioEl.autoplay = true;
+                    rx.audioEl.muted = true;
+                }
+                rx.audioEl.srcObject = stream;
+                rx.audioEl.play().catch(() => {});
+                try {
+                    if (!audioCtx || audioCtx.state === 'closed') createFreshAudioContext();
+                    audioCtx.resume().catch(() => {});
+                    if (rx.src) { try { rx.src.disconnect(); } catch (e) {} }
+                    rx.src = audioCtx.createMediaStreamSource(stream);
+                    if (!rx.gain || rx.gain.context !== audioCtx) {
+                        rx.gain = audioCtx.createGain();
+                        rx.analyser = audioCtx.createAnalyser();
+                        rx.analyser.fftSize = 1024;
+                        rx.gain.connect(audioCtx.destination);
+                    }
+                    rx.gain.gain.value = state.receiverVolume;
+                    rx.src.connect(rx.gain);
+                    rx.src.connect(rx.analyser);
+                } catch (e) {
+                    // awaryjnie: odtwarzanie wprost z elementu <audio>
+                    rx.audioEl.muted = false;
+                }
+                rxStatus('Słuchasz na żywo ✓', 'reason-line ok');
+                document.getElementById('receiverPanel').classList.remove('hidden');
+                if (!rx.levelTimer) {
+                    const buf = new Float32Array(1024);
+                    rx.levelTimer = setInterval(() => {
+                        if (!rx.analyser) return;
+                        rx.analyser.getFloatTimeDomainData(buf);
+                        let s = 0;
+                        for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+                        const db = 10 * Math.log10(s / buf.length + 1e-12);
+                        const pct = Math.max(0, Math.min(100, Math.round(((db + 70) / 60) * 100)));
+                        const bar = document.getElementById('receiverLevelBar');
+                        const txt = document.getElementById('receiverLevelText');
+                        if (bar) bar.style.width = pct + '%';
+                        if (txt) txt.textContent = pct + '%';
+                        // Strażnik połączenia: nadajnik wysyła status co 10 s
+                        if (rx.wanted && rx.lastMsgAt && Date.now() - rx.lastMsgAt > 30000 && !rx.lostWarned) {
+                            rx.lostWarned = true;
+                            rxShowAlert('⚠️ Utracono połączenie z telefonem przy łóżeczku — próbuję połączyć ponownie');
+                            rxStatus('Brak połączenia — ponawiam...', 'reason-line warn');
+                            rxBeep('lost');
+                            rxLocalNotification('Szumiś: utracono połączenie', 'Sprawdź telefon przy łóżeczku');
+                            rxReconnect();
+                        }
+                    }, 250);
+                }
+            }
+
+            function rxTeardownPeer() {
+                const rx = live.rx;
+                if (rx.retryTimer) { clearTimeout(rx.retryTimer); rx.retryTimer = null; }
+                if (rx.call) { try { rx.call.close(); } catch (e) {} rx.call = null; }
+                if (rx.conn) { try { rx.conn.close(); } catch (e) {} rx.conn = null; }
+                if (rx.peer) { try { rx.peer.destroy(); } catch (e) {} rx.peer = null; }
+            }
+
+            function rxReconnect(delayMs = 4000) {
+                const rx = live.rx;
+                if (!rx.wanted) return;
+                rxTeardownPeer();
+                rx.retryTimer = setTimeout(rxConnect, delayMs);
+            }
+
+            async function rxConnect() {
+                const rx = live.rx;
+                if (!rx.wanted) return;
+                const code = normalizeLiveCode(state.receiverCode);
+                rxStatus('Łączę...');
+                const loaded = await ensurePeerJs();
+                if (!loaded) { rxStatus('Nie udało się załadować modułu połączeń (brak internetu?)', 'reason-line warn'); rxReconnect(10000); return; }
+                if (!rx.wanted) return;
+
+                const peer = new window.Peer(peerOptions());
+                rx.peer = peer;
+                peer.on('open', () => {
+                    const conn = peer.connect(peerIdFromCode(code), { reliable: true });
+                    rx.conn = conn;
+                    conn.on('open', () => {
+                        rx.lastMsgAt = Date.now();
+                        rxStatus('Połączono — czekam na dźwięk...', 'reason-line ok');
+                    });
+                    conn.on('data', rxHandleMessage);
+                    conn.on('close', () => { if (rx.conn === conn && rx.wanted) { rxStatus('Rozłączono — ponawiam...', 'reason-line warn'); rxReconnect(); } });
+                });
+                peer.on('call', (call) => {
+                    if (rx.call && rx.call !== call) { try { rx.call.close(); } catch (e) {} }
+                    rx.call = call;
+                    call.answer();
+                    call.on('stream', rxAttachStream);
+                });
+                peer.on('error', (err) => {
+                    if (rx.peer !== peer) return;
+                    if (err && err.type === 'peer-unavailable') {
+                        rxStatus('Telefon przy łóżeczku nie nadaje (sprawdź kod i czy „Udostępniaj dźwięk” jest włączone) — ponawiam...', 'reason-line warn');
+                        rxReconnect(6000);
+                    } else {
+                        rxStatus('Błąd połączenia — ponawiam...', 'reason-line warn');
+                        rxReconnect(6000);
+                    }
+                });
+                peer.on('disconnected', () => {
+                    if (rx.peer === peer && rx.wanted) { try { peer.reconnect(); } catch (e) {} }
+                });
+            }
+
+            async function rxToggle() {
+                const rx = live.rx;
+                const btn = document.getElementById('btnReceiverConnect');
+                if (rx.wanted) {
+                    rx.wanted = false;
+                    rxTeardownPeer();
+                    if (rx.levelTimer) { clearInterval(rx.levelTimer); rx.levelTimer = null; }
+                    if (rx.src) { try { rx.src.disconnect(); } catch (e) {} rx.src = null; }
+                    if (rx.audioEl) { rx.audioEl.srcObject = null; }
+                    rxShowAlert('');
+                    document.getElementById('receiverPanel').classList.add('hidden');
+                    rxStatus('Nie połączono');
+                    btn.textContent = 'Połącz';
+                    if (!state.isPlaying && !state.isListening) releaseWakeLock();
+                    return;
+                }
+                const code = normalizeLiveCode(document.getElementById('receiverCode').value);
+                if (code.length < 6) { showToast('Wpisz kod z telefonu przy łóżeczku.', 'warn'); return; }
+                if (state.liveShare && normalizeLiveCode(state.liveCode) === code) {
+                    showToast('To kod tego samego telefonu — wpisz go na drugim telefonie.', 'warn');
+                    return;
+                }
+                state.receiverCode = code;
+                saveSettings();
+                // W geście użytkownika: odblokowanie dźwięku (iOS) i zgoda na powiadomienia systemowe
+                unlockAudioOnUserGesture(true);
+                try {
+                    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+                } catch (e) {}
+                rx.wanted = true;
+                rx.lostWarned = false;
+                rx.lastMsgAt = 0;
+                btn.textContent = 'Rozłącz';
+                requestWakeLock();
+                rxConnect();
+            }
+
+            // ---------- UI ----------
+            function renderLiveUI() {
+                const mode = state.notifyMode;
+                document.getElementById('notifyMode').value = mode;
+                document.getElementById('notifyNtfyBox').classList.toggle('hidden', mode !== 'ntfy');
+                document.getElementById('notifyWebhookBox').classList.toggle('hidden', mode !== 'webhook');
+                document.getElementById('btnTestNotify').classList.toggle('hidden', mode === 'off');
+                document.getElementById('ntfyTopic').value = state.ntfyTopic || '';
+                document.getElementById('webhookUrl').value = state.webhookUrl || '';
+                document.getElementById('toggleLiveShare').checked = !!state.liveShare;
+                document.getElementById('liveShareBox').classList.toggle('hidden', !state.liveShare);
+                document.getElementById('liveCodeText').textContent = formatLiveCode(state.liveCode) || '—';
+                document.getElementById('receiverCode').value = formatLiveCode(state.receiverCode);
+                document.getElementById('receiverVolume').value = Math.round(state.receiverVolume * 100);
+                document.getElementById('receiverVolVal').textContent = Math.round(state.receiverVolume * 100) + '%';
+            }
+
+            async function copyText(text) {
+                try { await navigator.clipboard.writeText(text); showToast('Skopiowano.', 'success'); }
+                catch (e) { showToast(text, 'info'); }
+            }
+
+            function initLiveFeatures() {
+                if (!state.ntfyTopic) state.ntfyTopic = 'szumis-' + randomCode(12).toLowerCase();
+                if (!state.liveCode) state.liveCode = randomCode(9);
+                renderLiveUI();
+
+                document.getElementById('notifyMode').addEventListener('change', (e) => {
+                    state.notifyMode = e.target.value;
+                    saveSettings();
+                    renderLiveUI();
+                });
+                document.getElementById('ntfyTopic').addEventListener('change', (e) => {
+                    state.ntfyTopic = e.target.value.trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+                    e.target.value = state.ntfyTopic;
+                    saveSettings();
+                });
+                document.getElementById('webhookUrl').addEventListener('change', (e) => {
+                    state.webhookUrl = e.target.value.trim();
+                    saveSettings();
+                    if (state.webhookUrl && !/^https:\/\//i.test(state.webhookUrl)) {
+                        showToast('Adres musi zaczynać się od https:// (przeglądarka zablokuje http).', 'warn');
+                    }
+                });
+                document.getElementById('btnCopyNtfy').addEventListener('click', () => copyText(state.ntfyTopic));
+                document.getElementById('btnTestNotify').addEventListener('click', async () => {
+                    const ok = await sendCryNotification(0, '', true);
+                    showToast(ok ? 'Wysłano powiadomienie testowe.' : 'Nie udało się wysłać — sprawdź ustawienia i internet.', ok ? 'success' : 'warn');
+                });
+
+                document.getElementById('toggleLiveShare').addEventListener('change', (e) => {
+                    state.liveShare = e.target.checked;
+                    saveSettings();
+                    renderLiveUI();
+                    if (state.liveShare) {
+                        unlockAudioOnUserGesture(true);
+                        startLiveShare();
+                    } else {
+                        stopLiveShare();
+                        releaseMicIfUnused();
+                    }
+                });
+                document.getElementById('btnCopyLiveCode').addEventListener('click', () => copyText(formatLiveCode(state.liveCode)));
+                document.getElementById('btnNewLiveCode').addEventListener('click', () => {
+                    state.liveCode = randomCode(9);
+                    saveSettings();
+                    renderLiveUI();
+                    if (state.liveShare) { stopLiveShare(); startLiveShare(); }
+                    showToast('Nowy kod — poprzedni przestał działać.', 'info');
+                });
+
+                document.getElementById('btnReceiverConnect').addEventListener('click', rxToggle);
+                document.getElementById('receiverVolume').addEventListener('input', (e) => {
+                    state.receiverVolume = Number(e.target.value) / 100;
+                    document.getElementById('receiverVolVal').textContent = e.target.value + '%';
+                    if (live.rx.gain && audioCtx) live.rx.gain.gain.setTargetAtTime(state.receiverVolume, audioCtx.currentTime, 0.05);
+                });
+                document.getElementById('receiverVolume').addEventListener('change', saveSettings);
+
+                // Po powrocie do aplikacji odbiornik od razu sprawdza połączenie
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible' && live.rx.wanted && live.rx.lastMsgAt && Date.now() - live.rx.lastMsgAt > 15000) {
+                        rxReconnect(200);
+                    }
+                    if (document.visibilityState === 'visible' && state.liveShare && (!live.peer || live.peer.destroyed || live.peer.disconnected)) {
+                        stopLiveShare(true);
+                        startLiveShare();
+                    }
+                });
+
+                if (state.liveShare) {
+                    // Mikrofon wymaga zgody — przy starcie strony próbujemy, a jeśli przeglądarka czeka na gest, ruszy po pierwszym dotknięciu
+                    liveShareStatus('Dotknij ekranu, aby wznowić nadawanie', 'reason-line warn');
+                    const resume = () => { document.removeEventListener('pointerdown', resume); startLiveShare(); };
+                    document.addEventListener('pointerdown', resume);
+                    startLiveShare();
+                }
             }
 
             // --- ZDARZENIA UI ---
@@ -5374,6 +6115,7 @@
             // Start
             loadSavedData();
             loadCustomSoundsFromDB();
+            initLiveFeatures();
             updateStatusUI();
             schedulePregenerate();
         })();

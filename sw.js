@@ -1,4 +1,4 @@
-const CACHE_NAME = 'szumis-offline-v45';
+const CACHE_NAME = 'szumis-offline-v46';
 const ASSETS = ['./', './index.html'];
 
 self.addEventListener('install', (e) => {
