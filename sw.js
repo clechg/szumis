@@ -1,4 +1,4 @@
-const CACHE_NAME = 'szumis-offline-v47';
+const CACHE_NAME = 'szumis-offline-v49';
 const ASSETS = ['./', './index.html'];
 
 self.addEventListener('install', (e) => {
@@ -16,6 +16,8 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
+    // Tylko własne pliki (GET). Powiadomienia (ntfy/webhook), biblioteki i inne domeny idą bez pośrednika.
+    if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
     e.respondWith(
         fetch(e.request)
             .then((res) => {
@@ -24,5 +26,16 @@ self.addEventListener('fetch', (e) => {
                 return res;
             })
             .catch(() => caches.match(e.request).then((r) => r || caches.match('./index.html')))
+    );
+});
+
+// Kliknięcie powiadomienia (telefon lub zegarek) otwiera Szumisia
+self.addEventListener('notificationclick', (e) => {
+    e.notification.close();
+    e.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+            for (const c of list) { if ('focus' in c) return c.focus(); }
+            return self.clients.openWindow ? self.clients.openWindow('./') : undefined;
+        })
     );
 });

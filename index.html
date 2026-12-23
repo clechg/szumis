@@ -1082,6 +1082,7 @@
                         <button id="btnNewLiveCode" type="button" class="soft-btn">Nowy kod</button>
                     </div>
                     <div id="liveShareStatus" class="reason-line">Wyłączone</div>
+                    <div class="field-note" style="color:#fcd34d;">Nie blokuj ekranu tego telefonu — Android po zablokowaniu potrafi wyłączyć mikrofon. Zamiast tego włącz tryb nocny 🌙 (ekran czarny, ale aktywny) i podłącz ładowarkę.</div>
                 </div>
             </div>
 
@@ -1106,7 +1107,15 @@
                         </div>
                         <input type="checkbox" id="toggleReceiverClean" checked>
                     </label>
-                    <div class="field-note">Zostaw tę stronę otwartą (najlepiej z włączonym ekranem lub trybem nocnym). Przy płaczu telefon zawibruje i zapiszczy, a przy utracie połączenia pokaże ostrzeżenie.</div>
+                    <label class="check-row" style="margin-top:0.4rem;">
+                        <div>
+                            <div style="font-size:0.72rem; font-weight:600;">Wzmacniaj głos dziecka</div>
+                            <div class="field-note">Podbija pasmo głosu i automatycznie podciąga cichy płacz/kwilenie (do +30 dB), a w ciszy ścisza tło, żeby nie syczało.</div>
+                        </div>
+                        <input type="checkbox" id="toggleReceiverBoost" checked>
+                    </label>
+                    <button id="btnRxTestNotify" type="button" class="dark-outline-btn" style="margin-top:0.5rem;">Sprawdź powiadomienie (telefon / zegarek)</button>
+                    <div class="field-note">Zostaw tę stronę otwartą (najlepiej z włączonym ekranem lub trybem nocnym). Przy płaczu telefon zawibruje, zapiszczy i pokaże powiadomienie systemowe — jeśli zegarek pokazuje powiadomienia z telefonu, też zawibruje.</div>
                 </div>
             </div>
         </section>
@@ -1358,6 +1367,88 @@
                 }
                 registerProcessor('szumis-echo-processor', SzumisEchoProcessor);
             `;
+
+            // Telefon rodzica: wzmacniacz głosu dziecka (pasmo głosu + automatyczne wzmocnienie + ściszanie tła)
+            const VOICE_WORKLET_CODE = `
+                class SzumisVoiceProcessor extends AudioWorkletProcessor {
+                    constructor() {
+                        super();
+                        this.ve = szCreateVoiceEnhancer(sampleRate);
+                        this.port.onmessage = (e) => { if (e.data && typeof e.data.enabled === 'boolean') this.ve.setEnabled(e.data.enabled); };
+                    }
+                    process(inputs, outputs) {
+                        const out = outputs[0] && outputs[0][0];
+                        const inp = inputs[0] && inputs[0][0];
+                        if (!out) return true;
+                        if (!inp) { out.fill(0); return true; }
+                        this.ve.process(inp, out);
+                        return true;
+                    }
+                }
+                registerProcessor('szumis-voice-processor', SzumisVoiceProcessor);
+            `;
+
+            // Wzmacniacz głosu dla telefonu rodzica: filtr pasma głosu, automatyczne wzmocnienie (AGC) z bramką
+            // tła (cisza nie jest podbijana do szumu) i miękki ogranicznik szczytów.
+            function szCreateVoiceEnhancer(sr) {
+                function biquad(type, f, q, gdb) {
+                    const w = (2 * Math.PI * f) / sr, c = Math.cos(w), a = Math.sin(w) / (2 * q), A = Math.pow(10, (gdb || 0) / 40);
+                    let b0, b1, b2, a0, a1, a2;
+                    if (type === 'hp') { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = b0; a0 = 1 + a; a1 = -2 * c; a2 = 1 - a; }
+                    else if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = b0; a0 = 1 + a; a1 = -2 * c; a2 = 1 - a; }
+                    else { b0 = 1 + a * A; b1 = -2 * c; b2 = 1 - a * A; a0 = 1 + a / A; a1 = -2 * c; a2 = 1 - a / A; }
+                    const k = [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+                    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+                    return (x) => { const y = k[0] * x + k[1] * x1 + k[2] * x2 - k[3] * y1 - k[4] * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; };
+                }
+                const hp1 = biquad('hp', 170, 0.707), hp2 = biquad('hp', 170, 0.707); // 24 dB/okt: bez dudnień i stuków
+                const presence = biquad('pk', 2400, 0.9, 5);                            // „obecność” płaczu
+                const body = biquad('pk', 600, 0.8, 2);
+                const lp = biquad('lp', 7000, 0.707);                                   // mniej syku
+
+                const TARGET = Math.pow(10, -18 / 20);   // docelowy poziom głosu (RMS)
+                const MAX_GAIN = Math.pow(10, 30 / 20);  // najwyżej +30 dB
+                const GATE_RANGE = Math.pow(10, -14 / 20); // tło poniżej bramki ściszane o 14 dB względem wzmocnienia
+                const aEnvA = Math.exp(-1 / (0.01 * sr)), aEnvR = Math.exp(-1 / (0.25 * sr));
+                const aGainDown = Math.exp(-1 / (0.03 * sr)), aGainUp = Math.exp(-1 / (0.4 * sr));
+                const BG_CEIL = Math.pow(10, -40 / 20);  // tło po wzmocnieniu nie głośniej niż ok. -40 dBFS
+                const aFloorUp = Math.exp(-1 / (3 * sr)), aFloorDown = Math.exp(-1 / (0.3 * sr)), aFloorInit = Math.exp(-1 / (0.15 * sr));
+                const INIT_SAMPLES = Math.floor(sr * 0.6);
+                const aGate = Math.exp(-1 / (0.08 * sr));
+                let env = 1e-4, floor = 1e-4, gain = 1, gate = 0, enabled = true, n = 0;
+
+                return {
+                    setEnabled(v) { enabled = !!v; },
+                    process(input, out) {
+                        for (let i = 0; i < input.length; i++) {
+                            const x0 = input[i];
+                            if (!enabled) { out[i] = x0; continue; }
+                            let x = lp(presence(body(hp2(hp1(x0)))));
+                            const ax = Math.abs(x) * 1.25; // ~RMS dla sygnałów mowy
+                            env = ax > env ? aEnvA * env + (1 - aEnvA) * ax : aEnvR * env + (1 - aEnvR) * ax;
+                            // bramka: coś wyraźnie (≥ +8 dB) ponad tłem => pełne wzmocnienie, inaczej ściszone tło
+                            const open = n > INIT_SAMPLES && env > floor * 2.5 ? 1 : 0;
+                            // tło: na starcie szybko, potem w górę tylko gdy nic się nie dzieje (płacz nie "staje się" tłem)
+                            if (n++ < INIT_SAMPLES) floor = aFloorInit * floor + (1 - aFloorInit) * env;
+                            else if (env < floor) floor = aFloorDown * floor + (1 - aFloorDown) * env;
+                            else if (!open) floor = aFloorUp * floor + (1 - aFloorUp) * env;
+                            floor = Math.max(floor, 1e-5);
+                            gate = aGate * gate + (1 - aGate) * open;
+                            // AGC: wzmocnienie prowadzi do poziomu docelowego (szybko w dół; w górę tylko gdy coś słychać),
+                            // ale nigdy tak, by samo tło przekroczyło BG_CEIL
+                            const maxByFloor = Math.max(1, BG_CEIL / floor);
+                            const want = Math.min(MAX_GAIN, maxByFloor, Math.max(1, TARGET / Math.max(env, 1e-6)));
+                            if (want < gain) gain = aGainDown * gain + (1 - aGainDown) * want;
+                            else if (open) gain = aGainUp * gain + (1 - aGainUp) * want;
+                            const g = gain * (GATE_RANGE + (1 - GATE_RANGE) * gate);
+                            const y = x * g;
+                            // miękki ogranicznik
+                            out[i] = Math.abs(y) < 0.6 ? y : Math.sign(y) * (0.6 + 0.35 * Math.tanh((Math.abs(y) - 0.6) / 0.35));
+                        }
+                    }
+                };
+            }
+
 
             // Odejmowanie znanego dźwięku (grany szum) z mikrofonu — tłumik echa w dziedzinie widma mocy.
             // Wejścia: mic (to, co słyszy mikrofon) i ref (dokładnie to, co telefon gra). Ramki 1024, skok 512,
@@ -1804,6 +1895,7 @@
                 receiverCode: '',
                 receiverVolume: 1.0,
                 receiverClean: true,    // prośba do nadajnika: wycinaj grany szum
+                receiverBoost: true,    // wzmacniacz głosu na telefonie rodzica
                 roomVoiceDb: null,      // poziom tła pasma głosu z kalibracji (dB)
                 roomBandsDb: null,      // obwiednia widma tła z kalibracji (dB, NUM_BANDS)
                 micGain: 2.5,
@@ -2463,7 +2555,8 @@
                 let blobUrl = null;
                 try {
                     const moduleCode = RECORDER_WORKLET_CODE + '\n' + szCreateDetector.toString() + '\n' + DETECTOR_WORKLET_CODE
-                        + '\n' + szCreateEchoSuppressor.toString() + '\n' + ECHO_WORKLET_CODE;
+                        + '\n' + szCreateEchoSuppressor.toString() + '\n' + ECHO_WORKLET_CODE
+                        + '\n' + szCreateVoiceEnhancer.toString() + '\n' + VOICE_WORKLET_CODE;
                     blobUrl = URL.createObjectURL(new Blob([moduleCode], { type: 'application/javascript' }));
                     await audioCtx.audioWorklet.addModule(blobUrl);
                     workletLoadedSet.add(audioCtx);
@@ -2565,6 +2658,7 @@
             }
 
             function handleDetectorReport(r) {
+                if (state.liveShare) liveHeartbeat();
                 detectorListeners.forEach(fn => { try { fn(r); } catch (e) {} });
             }
 
@@ -2740,7 +2834,7 @@
             }
 
             async function releaseWakeLock() {
-                if (live && live.rx.wanted) return; // telefon rodzica słucha na żywo — ekran ma nie gasnąć
+                if (live && (live.rx.wanted || state.liveShare)) return; // niania: ekran ma nie gasnąć (Android przerywa w tle)
                 if (wakeLock) {
                     try { await wakeLock.release(); } catch (e) {}
                     wakeLock = null;
@@ -3380,7 +3474,8 @@
                         liveCode: state.liveCode,
                         receiverCode: state.receiverCode,
                         receiverVolume: state.receiverVolume,
-                        receiverClean: state.receiverClean
+                        receiverClean: state.receiverClean,
+                        receiverBoost: state.receiverBoost
                     }));
                 } catch (e) {}
             }
@@ -3413,6 +3508,7 @@
                         if (typeof s.receiverCode === 'string') state.receiverCode = s.receiverCode;
                         if (typeof s.receiverVolume === 'number') state.receiverVolume = Math.min(3, Math.max(0, s.receiverVolume));
                         if (typeof s.receiverClean === 'boolean') state.receiverClean = s.receiverClean;
+                        if (typeof s.receiverBoost === 'boolean') state.receiverBoost = s.receiverBoost;
                     }
                 } catch (e) {}
 
@@ -5698,7 +5794,10 @@
                         numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [1],
                         channelCount: 1, channelCountMode: 'explicit', channelInterpretation: 'speakers'
                     });
-                    node.port.onmessage = (e) => { if (e.data && typeof e.data.lagMs === 'number') live.echoLagMs = e.data.lagMs; };
+                    node.port.onmessage = (e) => {
+                        if (e.data && typeof e.data.lagMs === 'number') live.echoLagMs = e.data.lagMs;
+                        liveHeartbeat(); // co ~2 s z wątku audio — działa też przy zablokowanym ekranie
+                    };
                     node.port.postMessage({ bypass: !live.clean });
                     const dest = audioCtx.createMediaStreamDestination();
                     micSource.connect(node, 0, 0);
@@ -5758,6 +5857,34 @@
                 } catch (e) {}
             }
 
+            // Gdy system odbierze mikrofon (np. Android po zablokowaniu ekranu), pokazujemy to i odzyskujemy go po powrocie
+            function liveWatchMicTrack() {
+                const t = micStream && micStream.getAudioTracks()[0];
+                if (!t || t.__szWatched) return;
+                t.__szWatched = true;
+                const lost = () => {
+                    if (!state.liveShare) return;
+                    liveShareStatus('System wyłączył mikrofon (zablokowany ekran?) — odblokuj telefon, wznowię nadawanie', 'reason-line warn');
+                };
+                t.addEventListener('ended', lost);
+                t.addEventListener('mute', lost);
+                t.addEventListener('unmute', () => { if (state.liveShare) liveShareStatus(liveListenerCountText(), 'reason-line ok'); });
+            }
+
+            async function liveRecoverAfterForeground() {
+                if (!state.liveShare) return;
+                const t = micStream && micStream.getAudioTracks()[0];
+                if (!t || t.readyState !== 'live') {
+                    await ensureMicrophone(true);
+                    liveWatchMicTrack();
+                    liveOnMicStreamChanged();
+                    live.conns.forEach(conn => liveCallReceiver(conn)); // świeże połączenie audio dla odbiorników
+                }
+                const peer = live.peer;
+                if (!peer || peer.destroyed) { startLiveShare(); return; }
+                if (peer.disconnected) { try { peer.reconnect(); } catch (e) {} }
+            }
+
             async function startLiveShare() {
                 if (!state.liveShare) return;
                 if (live.peer && !live.peer.destroyed) return;
@@ -5783,7 +5910,7 @@
                 const peer = new window.Peer(peerIdFromCode(state.liveCode), peerOptions());
                 live.peer = peer;
 
-                peer.on('open', () => liveShareStatus(liveListenerCountText(), 'reason-line ok'));
+                peer.on('open', () => { live.retryCount = 0; liveShareStatus(liveListenerCountText(), 'reason-line ok'); });
                 peer.on('connection', (conn) => {
                     conn.on('open', () => {
                         live.conns.set(conn.peer, conn);
@@ -5806,24 +5933,35 @@
                     conn.on('error', drop);
                 });
                 peer.on('disconnected', () => {
+                    // Zerwane tylko połączenie z serwerem (np. ekran zablokowany) — rozmowy P2P dalej działają.
+                    // Wznawiamy z tym samym kodem (reconnect), zamiast zakładać nowe połączenie, które serwer uznałby za "zajęty kod".
                     if (live.peer === peer && !peer.destroyed && state.liveShare) {
-                        liveShareStatus('Utracono połączenie z serwerem — wznawiam...', 'reason-line warn');
-                        setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch (e) {} }, 3000);
+                        liveShareStatus(live.conns.size ? liveListenerCountText() + ' (serwer: wznawiam połączenie)' : 'Utracono połączenie z serwerem — wznawiam...', 'reason-line warn');
+                        setTimeout(() => { try { if (!peer.destroyed && peer.disconnected) peer.reconnect(); } catch (e) {} }, 2000);
                     }
                 });
                 peer.on('error', (err) => {
                     const type = err && err.type;
                     if (type === 'peer-unavailable') return; // dotyczy pojedynczego odbiornika
                     if (live.peer !== peer) return;
+                    if (['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(type)) {
+                        // problem z serwerem sygnalizacji — połączenia z rodzicem zostawiamy, wznowi liveHeartbeat/'disconnected'
+                        liveShareStatus(live.conns.size ? liveListenerCountText() + ' (serwer niedostępny)' : 'Brak połączenia z serwerem — ponawiam...', 'reason-line warn');
+                        return;
+                    }
+                    live.retryCount = (live.retryCount || 0) + 1;
+                    const delay = Math.min(30000, 4000 * Math.pow(2, live.retryCount - 1));
                     let msg = 'Błąd połączenia — ponawiam za chwilę...';
-                    if (type === 'unavailable-id') msg = 'Ten kod jest jeszcze zajęty (np. stara karta) — ponawiam za chwilę...';
+                    if (type === 'unavailable-id') msg = 'Serwer jeszcze pamięta poprzednie połączenie z tym kodem — ponawiam za chwilę...';
                     liveShareStatus(msg, 'reason-line warn');
                     stopLiveShare(true);
-                    live.retryTimer = setTimeout(startLiveShare, type === 'unavailable-id' ? 15000 : 8000);
+                    live.retryTimer = setTimeout(() => { live.retryTimer = null; startLiveShare(); }, delay);
                 });
 
                 if (live.statusTimer) clearInterval(live.statusTimer);
-                live.statusTimer = setInterval(() => liveBroadcast(liveRemoteStatus()), 10000); // także "jestem" dla odbiornika
+                live.statusTimer = setInterval(liveHeartbeat, 5000); // zapasowo; główny sygnał idzie z wątku audio
+                requestWakeLock();
+                liveWatchMicTrack();
             }
 
             function stopLiveShare(keepRetry = false) {
@@ -5836,6 +5974,27 @@
                 if (live.peer) { try { live.peer.destroy(); } catch (e) {} }
                 live.peer = null;
                 if (!keepRetry) { teardownLiveEcho(); liveShareStatus('Wyłączone'); }
+            }
+
+            // Sygnał "jestem" dla odbiorników + pilnowanie połączenia z serwerem. Wywoływane zdarzeniami z wątku audio,
+            // bo Android po zablokowaniu ekranu spowalnia zwykłe timery JavaScriptu nawet do 1 na minutę.
+            let lastHeartbeatAt = 0, lastSignalRetryAt = 0;
+            function liveHeartbeat() {
+                if (!live || !state.liveShare) return;
+                const now = Date.now();
+                if (now - lastHeartbeatAt >= 5000) {
+                    lastHeartbeatAt = now;
+                    liveBroadcast(liveRemoteStatus());
+                }
+                const peer = live.peer;
+                if (peer && !peer.destroyed && peer.disconnected && now - lastSignalRetryAt > 5000) {
+                    lastSignalRetryAt = now;
+                    try { peer.reconnect(); } catch (e) {}
+                }
+                if ((!peer || peer.destroyed) && !live.retryTimer && now - lastSignalRetryAt > 10000) {
+                    lastSignalRetryAt = now;
+                    startLiveShare();
+                }
             }
 
             let liveStatusDebounce = null;
@@ -5886,12 +6045,28 @@
                 } catch (e) {}
             }
 
-            function rxLocalNotification(title, body) {
+            // Powiadomienie systemowe — zawsze (także przy otwartej stronie), żeby zawibrował też sparowany zegarek.
+            // Na Androidzie strona nie może użyć `new Notification()` — trzeba przez service workera.
+            async function rxLocalNotification(title, body, isAlarm = true) {
                 try {
-                    if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
-                        new Notification(title, { body, tag: 'szumis-rx', renotify: true });
+                    if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+                    const opts = {
+                        body,
+                        tag: isAlarm ? 'szumis-cry' : 'szumis-link',
+                        renotify: true,
+                        requireInteraction: isAlarm,
+                        vibrate: isAlarm ? [600, 250, 600, 250, 600] : [300, 150, 300],
+                        silent: false
+                    };
+                    if ('serviceWorker' in navigator) {
+                        const reg = await navigator.serviceWorker.getRegistration();
+                        if (reg && reg.showNotification) { await reg.showNotification(title, opts); return true; }
                     }
-                } catch (e) {}
+                    new Notification(title, opts);
+                    return true;
+                } catch (e) {
+                    return false;
+                }
             }
 
             function rxHandleMessage(msg) {
@@ -5942,9 +6117,16 @@
                         rx.analyser.fftSize = 1024;
                         rx.gain.connect(audioCtx.destination);
                     }
-                    rx.gain.gain.value = state.receiverVolume;
-                    rx.src.connect(rx.gain);
                     rx.src.connect(rx.analyser);
+                    if (rx.usingElement) {
+                        // wcześniej wykryto, że Web Audio nie dostaje dźwięku — gramy przez <audio>
+                        try { rx.gain.disconnect(); } catch (e) {}
+                        rx.audioEl.muted = false;
+                    } else {
+                        rx.gain.gain.value = state.receiverVolume;
+                        rx.src.connect(rx.gain);
+                        rxSetupVoice();
+                    }
                 } catch (e) {
                     // awaryjnie: odtwarzanie wprost z elementu <audio>
                     rx.audioEl.muted = false;
@@ -5958,23 +6140,113 @@
                         rx.analyser.getFloatTimeDomainData(buf);
                         let s = 0;
                         for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+                        if (s === 0 && rx.lastBytesAt && Date.now() - rx.lastBytesAt < 3000) {
+                            if (!rx.zeroSince) rx.zeroSince = Date.now();
+                            else if (Date.now() - rx.zeroSince > 4000) rxFallbackToElement();
+                        } else rx.zeroSince = 0;
                         const db = 10 * Math.log10(s / buf.length + 1e-12);
                         const pct = Math.max(0, Math.min(100, Math.round(((db + 70) / 60) * 100)));
                         const bar = document.getElementById('receiverLevelBar');
                         const txt = document.getElementById('receiverLevelText');
                         if (bar) bar.style.width = pct + '%';
                         if (txt) txt.textContent = pct + '%';
-                        // Strażnik połączenia: nadajnik wysyła status co 10 s
-                        if (rx.wanted && rx.lastMsgAt && Date.now() - rx.lastMsgAt > 30000 && !rx.lostWarned) {
-                            rx.lostWarned = true;
-                            rxShowAlert('⚠️ Utracono połączenie z telefonem przy łóżeczku — próbuję połączyć ponownie');
-                            rxStatus('Brak połączenia — ponawiam...', 'reason-line warn');
-                            rxBeep('lost');
-                            rxLocalNotification('Szumiś: utracono połączenie', 'Sprawdź telefon przy łóżeczku');
-                            rxReconnect();
-                        }
+                        rxCheckHealth(false);
                     }, 250);
                 }
+            }
+
+            // Strażnik połączenia: decyduje stan ścieżki dźwięku (RTCPeerConnection + przyrost odebranych bajtów),
+            // a nie same wiadomości — nadajnik z zablokowanym ekranem może wysyłać je rzadko, choć dźwięk płynie.
+            let rxHealthBusy = false, rxLastHealthAt = 0;
+            async function rxCheckHealth(force) {
+                const rx = live.rx;
+                if (!rx.wanted || rxHealthBusy) return;
+                const now = Date.now();
+                if (!force && now - rxLastHealthAt < 2000) return;
+                rxLastHealthAt = now;
+                rxHealthBusy = true;
+                try {
+                    const pc = rx.call && rx.call.peerConnection;
+                    let mediaOk = false, pcState = 'brak';
+                    if (pc) {
+                        pcState = pc.connectionState || pc.iceConnectionState || 'unknown';
+                        let bytes = 0;
+                        try {
+                            const stats = await pc.getStats();
+                            stats.forEach(r => { if (r.type === 'inbound-rtp' && (r.kind === 'audio' || r.mediaType === 'audio')) bytes += r.bytesReceived || 0; });
+                        } catch (e) {}
+                        if (bytes > (rx.lastBytes || 0)) { rx.lastBytes = bytes; rx.lastBytesAt = now; }
+                        if (pcState === 'disconnected') { if (!rx.discSince) rx.discSince = now; } else rx.discSince = 0;
+                        mediaOk = rx.lastBytesAt && now - rx.lastBytesAt < 15000
+                            && pcState !== 'failed' && pcState !== 'closed'
+                            && !(rx.discSince && now - rx.discSince > 8000);
+                    }
+                    const msgsOk = rx.lastMsgAt && now - rx.lastMsgAt < 45000;
+                    const startingUp = rx.connectStartedAt && now - rx.connectStartedAt < 20000;
+
+                    if (mediaOk) {
+                        rx.reconnectAttempts = 0;
+                        if (rx.lostWarned) {
+                            rx.lostWarned = false;
+                            rxShowAlert('');
+                            rxStatus('Połączono ponownie ✓', 'reason-line ok');
+                        }
+                        if (!msgsOk) rxStatus('Dźwięk płynie ✓ (telefon przy łóżeczku odpowiada wolniej — zablokowany ekran?)', 'reason-line warn');
+                        else if (rx.call) rxStatus('Słuchasz na żywo ✓', 'reason-line ok');
+                        return;
+                    }
+                    if (startingUp) return;
+                    if (!rx.lostWarned) {
+                        rx.lostWarned = true;
+                        rxShowAlert('⚠️ Utracono połączenie z telefonem przy łóżeczku — próbuję połączyć ponownie');
+                        rxBeep('lost');
+                        rxLocalNotification('Szumiś: utracono połączenie', 'Sprawdź telefon przy łóżeczku', false);
+                    }
+                    // ponawianie z rosnącą przerwą (4, 8, 15, 30 s), aż się uda
+                    if (!rx.retryTimer) {
+                        rx.reconnectAttempts = (rx.reconnectAttempts || 0) + 1;
+                        const delay = [4000, 8000, 15000, 30000][Math.min(3, rx.reconnectAttempts - 1)];
+                        rxStatus(`Brak połączenia — ponawiam za ${Math.round(delay / 1000)} s (próba ${rx.reconnectAttempts})...`, 'reason-line warn');
+                        rxReconnect(delay);
+                    }
+                } finally {
+                    rxHealthBusy = false;
+                }
+            }
+
+            // Wzmacniacz głosu wstawiany między źródło a głośność (asynchronicznie, bo moduł workletu ładuje się chwilę)
+            async function rxSetupVoice() {
+                const rx = live.rx;
+                const src = rx.src;
+                if (!src || !rx.gain) return;
+                try {
+                    const ok = await ensureRecorderWorkletLoaded();
+                    if (!ok || !window.AudioWorkletNode || rx.src !== src) return;
+                    if (!rx.voice || rx.voice.context !== audioCtx) {
+                        rx.voice = new AudioWorkletNode(audioCtx, 'szumis-voice-processor', {
+                            numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit'
+                        });
+                        rx.voice.connect(rx.gain);
+                    }
+                    rx.voice.port.postMessage({ enabled: state.receiverBoost !== false });
+                    try { src.disconnect(rx.gain); } catch (e) {}
+                    src.connect(rx.voice);
+                } catch (e) {
+                    try { src.connect(rx.gain); } catch (er) {}
+                }
+            }
+
+            // Zabezpieczenie (Safari/iPhone): gdy dźwięk z sieci płynie, ale Web Audio dostaje same zera,
+            // przełączamy na zwykłe odtwarzanie przez element <audio> (bez wzmacniacza, ale słychać)
+            function rxFallbackToElement() {
+                const rx = live.rx;
+                if (!rx.audioEl || rx.usingElement) return;
+                rx.usingElement = true;
+                rx.audioEl.muted = false;
+                rx.audioEl.volume = Math.min(1, state.receiverVolume);
+                rx.audioEl.play().catch(() => {});
+                if (rx.gain) { try { rx.gain.disconnect(); } catch (e) {} rx.gain = null; }
+                rxStatus('Słuchasz na żywo ✓ (tryb zgodności — bez wzmacniania głosu)', 'reason-line ok');
             }
 
             function rxTeardownPeer() {
@@ -5989,7 +6261,7 @@
                 const rx = live.rx;
                 if (!rx.wanted) return;
                 rxTeardownPeer();
-                rx.retryTimer = setTimeout(rxConnect, delayMs);
+                rx.retryTimer = setTimeout(() => { rx.retryTimer = null; rxConnect(); }, delayMs);
             }
 
             async function rxConnect() {
@@ -6003,6 +6275,10 @@
 
                 const peer = new window.Peer(peerOptions());
                 rx.peer = peer;
+                rx.connectStartedAt = Date.now();
+                rx.lastBytes = 0;
+                rx.lastBytesAt = 0;
+                rx.discSince = 0;
                 peer.on('open', () => {
                     const conn = peer.connect(peerIdFromCode(code), { reliable: true });
                     rx.conn = conn;
@@ -6012,7 +6288,7 @@
                         try { conn.send({ type: 'set-clean', on: state.receiverClean }); } catch (e) {}
                     });
                     conn.on('data', rxHandleMessage);
-                    conn.on('close', () => { if (rx.conn === conn && rx.wanted) { rxStatus('Rozłączono — ponawiam...', 'reason-line warn'); rxReconnect(); } });
+                    conn.on('close', () => { if (rx.conn === conn && rx.wanted) rxCheckHealth(true); });
                 });
                 peer.on('call', (call) => {
                     if (rx.call && rx.call !== call) { try { rx.call.close(); } catch (e) {} }
@@ -6022,13 +6298,13 @@
                 });
                 peer.on('error', (err) => {
                     if (rx.peer !== peer) return;
+                    rx.connectStartedAt = 0; // nie czekamy dalej na start — strażnik od razu zaplanuje ponowienie
                     if (err && err.type === 'peer-unavailable') {
-                        rxStatus('Telefon przy łóżeczku nie nadaje (sprawdź kod i czy „Udostępniaj dźwięk” jest włączone) — ponawiam...', 'reason-line warn');
-                        rxReconnect(6000);
+                        rxStatus('Telefon przy łóżeczku nie nadaje (sprawdź kod, czy „Udostępniaj dźwięk” jest włączone i czy ekran nie jest zablokowany) — ponawiam...', 'reason-line warn');
                     } else {
                         rxStatus('Błąd połączenia — ponawiam...', 'reason-line warn');
-                        rxReconnect(6000);
                     }
+                    rxCheckHealth(true);
                 });
                 peer.on('disconnected', () => {
                     if (rx.peer === peer && rx.wanted) { try { peer.reconnect(); } catch (e) {} }
@@ -6040,6 +6316,7 @@
                 const btn = document.getElementById('btnReceiverConnect');
                 if (rx.wanted) {
                     rx.wanted = false;
+                    if (rx.healthTimer) { clearInterval(rx.healthTimer); rx.healthTimer = null; }
                     rxTeardownPeer();
                     if (rx.levelTimer) { clearInterval(rx.levelTimer); rx.levelTimer = null; }
                     if (rx.src) { try { rx.src.disconnect(); } catch (e) {} rx.src = null; }
@@ -6067,6 +6344,8 @@
                 rx.wanted = true;
                 rx.lostWarned = false;
                 rx.lastMsgAt = 0;
+                rx.reconnectAttempts = 0;
+                if (!rx.healthTimer) rx.healthTimer = setInterval(() => rxCheckHealth(false), 3000); // działa też zanim popłynie dźwięk
                 btn.textContent = 'Rozłącz';
                 requestWakeLock();
                 rxConnect();
@@ -6088,6 +6367,7 @@
                 document.getElementById('receiverVolume').value = Math.round(state.receiverVolume * 100);
                 document.getElementById('receiverVolVal').textContent = Math.round(state.receiverVolume * 100) + '%';
                 document.getElementById('toggleReceiverClean').checked = state.receiverClean !== false;
+                document.getElementById('toggleReceiverBoost').checked = state.receiverBoost !== false;
             }
 
             async function copyText(text) {
@@ -6145,12 +6425,31 @@
                 });
 
                 document.getElementById('btnReceiverConnect').addEventListener('click', rxToggle);
+                document.getElementById('btnRxTestNotify').addEventListener('click', async () => {
+                    try {
+                        if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+                    } catch (e) {}
+                    if (!('Notification' in window) || Notification.permission !== 'granted') {
+                        showToast(IS_IOS
+                            ? 'Na iPhonie powiadomienia działają tylko po dodaniu Szumisia do ekranu początkowego (Udostępnij → Do ekranu początk.).'
+                            : 'Przeglądarka nie ma zgody na powiadomienia — włącz je w ustawieniach strony.', 'warn');
+                        return;
+                    }
+                    const ok = await rxLocalNotification('Szumiś: test powiadomienia', 'Tak będzie wyglądał alarm o płaczu dziecka.', true);
+                    showToast(ok ? 'Wysłano — sprawdź telefon i zegarek.' : 'Nie udało się pokazać powiadomienia.', ok ? 'success' : 'warn');
+                });
                 document.getElementById('receiverVolume').addEventListener('input', (e) => {
                     state.receiverVolume = Number(e.target.value) / 100;
                     document.getElementById('receiverVolVal').textContent = e.target.value + '%';
                     if (live.rx.gain && audioCtx) live.rx.gain.gain.setTargetAtTime(state.receiverVolume, audioCtx.currentTime, 0.05);
+                    if (live.rx.usingElement && live.rx.audioEl) live.rx.audioEl.volume = Math.min(1, state.receiverVolume);
                 });
                 document.getElementById('receiverVolume').addEventListener('change', saveSettings);
+                document.getElementById('toggleReceiverBoost').addEventListener('change', (e) => {
+                    state.receiverBoost = e.target.checked;
+                    saveSettings();
+                    if (live.rx.voice) { try { live.rx.voice.port.postMessage({ enabled: state.receiverBoost }); } catch (er) {} }
+                });
                 document.getElementById('toggleReceiverClean').addEventListener('change', (e) => {
                     state.receiverClean = e.target.checked;
                     saveSettings();
@@ -6159,13 +6458,17 @@
                 });
 
                 // Po powrocie do aplikacji odbiornik od razu sprawdza połączenie
+                let hiddenSince = 0;
                 document.addEventListener('visibilitychange', () => {
-                    if (document.visibilityState === 'visible' && live.rx.wanted && live.rx.lastMsgAt && Date.now() - live.rx.lastMsgAt > 15000) {
-                        rxReconnect(200);
-                    }
-                    if (document.visibilityState === 'visible' && state.liveShare && (!live.peer || live.peer.destroyed || live.peer.disconnected)) {
-                        stopLiveShare(true);
-                        startLiveShare();
+                    if (document.visibilityState === 'hidden') { hiddenSince = Date.now(); return; }
+                    const wasHiddenMs = hiddenSince ? Date.now() - hiddenSince : 0;
+                    hiddenSince = 0;
+                    if (live.rx.wanted) rxCheckHealth(true);
+                    if (state.liveShare) {
+                        liveRecoverAfterForeground();
+                        if (wasHiddenMs > 15000) {
+                            showToast('Ekran tego telefonu był zablokowany — Android mógł przerwać nadawanie. Zamiast blokować, włącz tryb nocny 🌙.', 'warn');
+                        }
                     }
                 });
 
